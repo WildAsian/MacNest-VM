@@ -4,7 +4,7 @@ MacNest VM chạy máy ảo macOS trên Windows x64. Ứng dụng có giao diệ
 
 [Tải bộ cài và gói mã nguồn trên GitHub Releases](https://github.com/WildAsian/MacNest-VM/releases)
 
-Bản thử nghiệm đã chạy Tahoe trên máy AMD Ryzen 9 6900HS với Radeon RX 6700S và Radeon tích hợp. Intel, AMD đời cũ và GPU NVIDIA/Intel chưa được kiểm thử trên máy thật.
+Bản chính thức MacNest VM 1.0 dành cho cấu hình đã chạy thử Tahoe, gồm AMD Ryzen 9 6900HS với Radeon RX 6700S và Radeon tích hợp. Intel, AMD đời cũ và GPU NVIDIA/Intel chưa được kiểm thử trên máy thật.
 
 MacNest VM phát triển từ [MacVMStudio by HauTranVN](https://github.com/toanhau/MacVMStudio-by-HauTranVN). Hướng dẫn dựng bên dưới vẫn sử dụng bộ cài v2.3 gốc làm đầu vào và giữ các tên nội bộ cần thiết.
 

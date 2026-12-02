@@ -52,6 +52,7 @@ def update_engine(base_path, base_sha256, dist, engine_bin, reims_ctl, build_nam
     replacements = {
         "app/MacVMStudio.exe": app,
         "app/src/MacVMStudio.cs": root / "src" / "MacVMStudio.cs",
+        "app/uninstall.ps1": dist / "uninstall.ps1",
         "engine-bundle/reims-ctl.exe": reims_ctl,
         "bin/qemu-system-x86_64.exe": qemu,
         "bin/reims-vgpu-compile.exe": helper,

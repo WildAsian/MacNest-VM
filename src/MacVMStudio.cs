@@ -997,7 +997,7 @@ namespace MacVMStudio
             var icon = new MacAppIcon { Location = new Point(16, 10) };
             _lblAppTitle = new Label
             {
-                Text = "MacVMStudio by HauTranVN",
+                Text = "MacNest VM",
                 Font = new Font("Segoe UI Semibold", 12.5f, FontStyle.Bold),
                 ForeColor = MacTheme.TextPrimary,
                 Location = new Point(58, 8),
@@ -1728,7 +1728,7 @@ namespace MacVMStudio
         // ===== LANGUAGE ENGINE (VN / EN) =====
         private void ApplyLanguage()
         {
-            Text = "MacVMStudio Glass · HauTranVN";
+            Text = "MacNest VM 1.0";
             _lblAppSub.Text = Tr("macOS trên Windows · WHPX và Reims",
                                  "macOS on Windows · WHPX and Reims");
 
@@ -1821,8 +1821,8 @@ namespace MacVMStudio
             _lblDropBadge.Text = Tr("Copy/Paste File 2 chiều (Ctrl+C ↔ Cmd+V)  ·  WebDAV: http://10.0.2.2:18765  ↔  C:\\MacVM-Share",
                                     "2-Way File Copy/Paste (Ctrl+C ↔ Cmd+V)  ·  WebDAV: http://10.0.2.2:18765  ↔  C:\\MacVM-Share");
             _lblFooterCredits.Text = Tr(
-                "MacVMStudio by HauTranVN · Cảm ơn steelbrain (reims-vgpu, metal2vulkan), QEMU Project & Acidanthera (OpenCore)",
-                "MacVMStudio by HauTranVN · Thanks to steelbrain (reims-vgpu, metal2vulkan), QEMU Project & Acidanthera (OpenCore)");
+                "MacNest VM · Dựa trên MacVMStudio by HauTranVN · Cảm ơn steelbrain (reims-vgpu, metal2vulkan), QEMU Project & Acidanthera (OpenCore)",
+                "MacNest VM · Based on MacVMStudio by HauTranVN · Thanks to steelbrain (reims-vgpu, metal2vulkan), QEMU Project & Acidanthera (OpenCore)");
             _btnCredits.Text = Tr("♥ Nguồn & Tác giả", "♥ Credits & About");
 
             RefreshStatusPills();
@@ -2822,8 +2822,8 @@ namespace MacVMStudio
                             AppendLog("Reims không thấy GPU Vulkan. Có thể chọn hiển thị cơ bản VMware SVGA.\n",
                                 "Reims found no Vulkan GPU. VMware SVGA basic display is available.\n", MacTheme.Amber);
 
-                        AppendLog("=== MACVMSTUDIO BY HAUTRANVN (v2.3) — FULL PATCH EDITION ===\n",
-                                  "=== MACVMSTUDIO BY HAUTRANVN (v2.3) — FULL PATCH EDITION ===\n", MacTheme.Blue);
+                        AppendLog("=== MacNest VM 1.0 ===\n",
+                                  "=== MacNest VM 1.0 ===\n", MacTheme.Blue);
                         AppendLog(host.Report(false), host.Report(true), MacTheme.Green);
 
                         if (_isFirstRun)
@@ -3046,7 +3046,7 @@ namespace MacVMStudio
             _cbRes.Focus();
             MessageBox.Show(this, Tr("Nhập rộng × cao, mỗi chiều từ 1 đến 65535, ví dụ 3440x1440.",
                 "Enter width × height, each from 1 to 65535, for example 3440x1440."),
-                "MacVMStudio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "MacNest VM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
@@ -3349,8 +3349,8 @@ namespace MacVMStudio
                         else
                         {
                             AppendLog(
-                                "\n[Cảnh báo Engine] Đã có QEMU nhưng mã kiểm tra khác bản vá v2.3. Hãy chạy lại 'MacVMStudio by HauTranVN Setup.exe' để khôi phục bản vá chuẩn.\n",
-                                "\n[Engine Warning] QEMU exists but checksum differs from v2.3 patched build. Re-run 'MacVMStudio by HauTranVN Setup.exe' to restore the patched engine.\n", MacTheme.Amber);
+                                "\n[Cảnh báo Engine] Đã có QEMU nhưng mã kiểm tra khác bản engine đi kèm. Hãy chạy lại 'MacNest-VM-Setup.exe' để khôi phục bản vá chuẩn.\n",
+                                "\n[Engine Warning] QEMU exists but checksum differs from the bundled engine. Re-run 'MacNest-VM-Setup.exe' to restore the patched engine.\n", MacTheme.Amber);
                         }
                     }
                     catch (Exception ex)
@@ -3371,9 +3371,9 @@ namespace MacVMStudio
 
             AppendLog(
                 "\n[Thiếu Engine] Không tìm thấy file engine đã vá trong hệ thống.\n" +
-                "  ↳ Hãy chạy lại bộ cài 'MacVMStudio by HauTranVN Setup.exe' để cài offline đầy đủ các bản vá (không cần MSYS2/build).\n",
+                "  ↳ Hãy chạy lại bộ cài 'MacNest-VM-Setup.exe' để cài offline đầy đủ các bản vá (không cần MSYS2/build).\n",
                 "\n[Missing Engine] Patched engine files were not found.\n" +
-                "  ↳ Please re-run 'MacVMStudio by HauTranVN Setup.exe' to restore the offline patched engine.\n", MacTheme.Red);
+                "  ↳ Please re-run 'MacNest-VM-Setup.exe' to restore the offline patched engine.\n", MacTheme.Red);
         }
 
         private void RunDoctorCheck()
@@ -3726,7 +3726,7 @@ namespace MacVMStudio
                         MessageBox.Show(dlg,
                             Tr("Tên VM phải có tối đa 64 ký tự chữ, số, dấu chấm, gạch ngang hoặc gạch dưới (ví dụ macos-vm).",
                                "Use up to 64 letters, digits, dots, hyphens or underscores (e.g. macos-vm)."),
-                            "MacVMStudio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            "MacNest VM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
                     if (radLocal.Checked || radDisk.Checked)
@@ -3737,7 +3737,7 @@ namespace MacVMStudio
                             MessageBox.Show(dlg,
                                 Tr("Vui lòng chọn đường dẫn file macOS hợp lệ đang tồn tại trên máy!",
                                    "Please select an existing macOS image or disk file!"),
-                                "MacVMStudio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                "MacNest VM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             return;
                         }
                         _cfg.LocalImagePath = p;
@@ -3752,7 +3752,7 @@ namespace MacVMStudio
                             MessageBox.Show(dlg,
                                 Tr("VM tên '" + vmName + "' đã tồn tại. Hãy đổi tên khác hoặc tích ô 'Xóa VM cũ cùng tên' trước khi tiếp tục.",
                                    "VM '" + vmName + "' already exists. Rename it or check 'Delete existing VM' first."),
-                                "MacVMStudio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                "MacNest VM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             return;
                         }
                         var cf = MessageBox.Show(dlg,
@@ -4369,10 +4369,10 @@ namespace MacVMStudio
 
                 var card = new MacCard { Location = new Point(16, 16), Size = new Size(508, 280) };
                 var ic = new MacAppIcon { Location = new Point(18, 18) };
-                var t1 = new Label { Text = "MacVMStudio by HauTranVN", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
+                var t1 = new Label { Text = "MacNest VM", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
                 var t2 = new Label
                 {
-                    Text = Tr("v2.3 · Bản cài đặt Offline đầy đủ các bản vá", "v2.3 · Offline Full Patch Edition"),
+                    Text = Tr("v1.0 · Bản chính thức cho Radeon đã kiểm thử", "v1.0 · Stable release for tested Radeon hardware"),
                     Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
                     ForeColor = MacTheme.Blue,
                     Location = new Point(63, 38),
@@ -4468,7 +4468,7 @@ namespace MacVMStudio
 
         private static string DropHtmlPage()
         {
-            return @"<!doctype html><html><head><meta charset='utf-8'><title>MacVM Drop · MacVMStudio by HauTranVN</title>
+            return @"<!doctype html><html><head><meta charset='utf-8'><title>MacVM Drop · MacNest VM</title>
 <meta name='viewport' content='width=device-width'>
 <style>body{font:15px -apple-system,BlinkMacSystemFont,sans-serif;background:#141417;color:#f5f5f7;max-width:860px;margin:28px auto;padding:0 16px}
 .card{background:#202026;border:1px solid #32323a;border-radius:14px;padding:20px;margin-bottom:18px}
@@ -4477,7 +4477,7 @@ namespace MacVMStudio
 table{width:100%;border-collapse:collapse;margin-top:12px}td{padding:10px 8px;border-bottom:1px solid #303038}
 a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:#30d158;width:0;border-radius:3px;margin-top:4px}
 .job{margin:8px 0;font-size:13px}footer{color:#8e8e98;font-size:12px;text-align:center;margin-top:16px}</style></head><body>
-<h2>MacVMStudio Dropzone &middot; Windows &harr; macOS</h2>
+<h2>MacNest VM Dropzone &middot; Windows &harr; macOS</h2>
 <div class='card'>
   <div id='drop'><b>Drop files here to send to Windows (C:\MacVM-Share)</b><br><small>Click to browse &middot; Finder WebDAV: Cmd+K &rarr; http://10.0.2.2:18765</small></div>
   <input type='file' id='pick' multiple hidden>
@@ -4487,7 +4487,7 @@ a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:
   <h3>Files in C:\MacVM-Share (Click to download to macOS)</h3>
   <table id='t'></table>
 </div>
-<footer>MacVMStudio by HauTranVN (v2.3) &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
+<footer>MacNest VM 1.0 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
 <script>
 const d=document.getElementById('drop'),pk=document.getElementById('pick');
 d.onclick=()=>pk.click();pk.onchange=()=>[...pk.files].forEach(up);

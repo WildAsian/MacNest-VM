@@ -282,8 +282,9 @@ namespace MacVMStudioSetup
 
     public static class InstallerCore
     {
-        public const string AppDisplayName = "MacVMStudio by HauTranVN";
-        public const string AppVersion = "2.3";
+        public const string AppDisplayName = "MacNest VM";
+        private const string LegacyInstallDirectory = "MacVMStudio by HauTranVN";
+        public const string AppVersion = "1.0";
         public const string Magic = "MVMSFX23";
 
         [DllImport("WinHvPlatform.dll")]
@@ -344,7 +345,7 @@ namespace MacVMStudioSetup
             bool isTest = !string.IsNullOrEmpty(testHomeOverride);
             string userHome = isTest ? testHomeOverride : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string localAppData = isTest ? Path.Combine(testHomeOverride, "LocalAppData") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string appDir = Path.Combine(localAppData, AppDisplayName);
+            string appDir = Path.Combine(localAppData, LegacyInstallDirectory);
             string cargoBin = Path.Combine(userHome, @".cargo\bin");
             string reimsData = Path.Combine(userHome, @".local\share\reims-ctl");
             string shareDir = isTest ? Path.Combine(testHomeOverride, "MacVM-Share") : @"C:\MacVM-Share";
@@ -794,8 +795,8 @@ namespace MacVMStudioSetup
         {
             Text = InstallerCore.AppDisplayName + Tr(" — Trình cài đặt (v", " — Installer (v") + InstallerCore.AppVersion + ")";
             _lblSub.Text = Tr(
-                "Phiên bản v2.3 · Bộ cài Offline đầy đủ bản vá (Nhập file macOS offline · Thanh tiến trình trực tiếp)",
-                "Version 2.3 · Offline Installer with All Patches (Local macOS Image Import · Live Progress Monitor)");
+                "Phiên bản v1.0 · Bộ cài Offline đầy đủ bản vá (Nhập file macOS offline · Thanh tiến trình trực tiếp)",
+                "Version 1.0 · Offline Installer with All Patches (Local macOS Image Import · Live Progress Monitor)");
 
             // Update VN / EN toggle visuals
             _btnLangVi.Fill = !_isEn ? Theme.Blue : Color.FromArgb(38, 38, 46);
@@ -810,13 +811,13 @@ namespace MacVMStudioSetup
 
             _lblDesc.Text = Tr(
                 "Trình cài đặt sẽ tự động cấu hình đầy đủ cho máy mới (không cần MSYS2 hay build lại):\n\n" +
-                "  ✓  Ứng dụng MacVMStudio by HauTranVN (giao diện 1 màn hình ổn định, tự nhận phần cứng)\n" +
-                "  ✓  Engine Reims-vGPU + QEMU đã vá sẵn (Blender/C4D Metal 3, HiDPI Retina, sửa lỗi chuột)\n" +
+                "  ✓  Ứng dụng MacNest VM (giao diện 1 màn hình ổn định, tự nhận phần cứng)\n" +
+                "  ✓  Engine Reims-vGPU + QEMU đã vá sẵn (Metal trên Radeon đã kiểm thử, HiDPI Retina)\n" +
                 "  ✓  Lilu + RestrictEvents (hiện tên CPU thật), MacVM Tools (copy/paste 2 chiều, C:\\MacVM-Share)\n" +
                 "  ✓  Thư mục cài: %LOCALAPPDATA%\\MacVMStudio by HauTranVN",
                 "This installer automatically configures everything for a new PC (no MSYS2 or manual build):\n\n" +
-                "  ✓  MacVMStudio by HauTranVN app (stable single-display UI, auto hardware detection)\n" +
-                "  ✓  Pre-patched Reims-vGPU + QEMU Engine (Blender/C4D Metal 3, HiDPI Retina, mouse fix)\n" +
+                "  ✓  MacNest VM app (stable single-display UI, auto hardware detection)\n" +
+                "  ✓  Pre-patched Reims-vGPU + QEMU Engine (Metal on tested Radeon hardware, HiDPI Retina)\n" +
                 "  ✓  Lilu + RestrictEvents (real CPU name), MacVM Tools (2-way clipboard & C:\\MacVM-Share)\n" +
                 "  ✓  Install folder: %LOCALAPPDATA%\\MacVMStudio by HauTranVN");
 
@@ -833,11 +834,11 @@ namespace MacVMStudioSetup
                 : Tr("Tự động bật Windows Hypervisor Platform (WHPX) nếu chưa bật (hiện hộp thoại Admin)",
                      "Auto-enable Windows Hypervisor Platform (WHPX) if disabled (Admin/UAC prompt)");
             _chkShortcuts.Text = Tr(
-                "Tạo lối tắt \"MacVMStudio by HauTranVN\" ngoài Desktop & Start Menu",
-                "Create \"MacVMStudio by HauTranVN\" shortcuts on Desktop & Start Menu");
+                "Tạo lối tắt \"MacNest VM\" ngoài Desktop & Start Menu",
+                "Create \"MacNest VM\" shortcuts on Desktop & Start Menu");
             _chkLaunch.Text = Tr(
-                "Mở MacVMStudio by HauTranVN ngay sau khi cài đặt xong",
-                "Launch MacVMStudio by HauTranVN right after installation completes");
+                "Mở MacNest VM ngay sau khi cài đặt xong",
+                "Launch MacNest VM right after installation completes");
 
             if (_done)
             {
@@ -847,10 +848,10 @@ namespace MacVMStudioSetup
                     : Tr("✓ Cài đặt hoàn tất! Engine đã vá & ứng dụng đã sẵn sàng.",
                          "✓ Installation complete! Patched Engine & app are ready.");
                 _txtLog.Text = _rebootRec
-                    ? Tr("Đã cài MacVMStudio by HauTranVN + Engine + bật WHPX. Vui lòng Restart Windows 1 lần, sau đó mở app bấm '3. Tạo VM & Tải macOS'!",
-                         "Installed MacVMStudio by HauTranVN + Engine + WHPX. Please restart Windows once, then open the app and click '3. Create VM & Download macOS'!")
-                    : Tr("Đã cài MacVMStudio by HauTranVN + Engine hoàn chỉnh. Bấm 'Hoàn tất' để mở app -> '3. Tạo VM & Tải macOS' -> Start!",
-                         "Installed MacVMStudio by HauTranVN + Engine. Click 'Finish' to open app -> '3. Create VM & Download macOS' -> Start!");
+                    ? Tr("Đã cài MacNest VM + Engine + bật WHPX. Vui lòng Restart Windows 1 lần, sau đó mở app bấm '3. Tạo VM & Tải macOS'!",
+                         "Installed MacNest VM + Engine + WHPX. Please restart Windows once, then open the app and click '3. Create VM & Download macOS'!")
+                    : Tr("Đã cài MacNest VM + Engine hoàn chỉnh. Bấm 'Hoàn tất' để mở app -> '3. Tạo VM & Tải macOS' -> Start!",
+                         "Installed MacNest VM + Engine. Click 'Finish' to open app -> '3. Create VM & Download macOS' -> Start!");
                 _btnInstall.Text = Tr("Hoàn tất", "Finish");
                 _btnClose.Text = Tr("Đóng", "Close");
             }

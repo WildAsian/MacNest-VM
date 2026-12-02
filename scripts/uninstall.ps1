@@ -1,8 +1,8 @@
-# Go cai dat MacVMStudio by HauTranVN
+# Go cai dat MacNest VM
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 
-$appName = 'MacVMStudio by HauTranVN'
+$appName = 'MacNest VM'
 $appDir  = Join-Path $env:LOCALAPPDATA 'MacVMStudio by HauTranVN'
 $dataDir = Join-Path $env:USERPROFILE '.local\share\reims-ctl'
 $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
@@ -23,7 +23,9 @@ Get-Process -Name 'MacVMStudio' -ErrorAction SilentlyContinue | Stop-Process -Fo
 # Remove shortcuts
 $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk"
 $startLnk   = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
-Remove-Item -Force $desktopLnk, $startLnk -ErrorAction SilentlyContinue
+$oldDesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'MacVMStudio by HauTranVN.lnk'
+$oldStartLnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'MacVMStudio by HauTranVN.lnk'
+Remove-Item -LiteralPath $desktopLnk, $startLnk, $oldDesktopLnk, $oldStartLnk -Force -ErrorAction SilentlyContinue
 
 # Remove Uninstall registry key
 Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MacVMStudioByHauTranVN' -Recurse -Force -ErrorAction SilentlyContinue
