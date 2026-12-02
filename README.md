@@ -6,11 +6,11 @@ MacNest VM chạy máy ảo macOS trên Windows x64. Ứng dụng có giao diệ
 
 Bản chính thức MacNest VM 1.0 dành cho cấu hình đã chạy thử Tahoe, gồm AMD Ryzen 9 6900HS với Radeon RX 6700S và Radeon tích hợp. Intel, AMD đời cũ và GPU NVIDIA/Intel chưa được kiểm thử trên máy thật.
 
-MacNest VM phát triển từ [MacVMStudio by HauTranVN](https://github.com/toanhau/MacVMStudio-by-HauTranVN). Hướng dẫn dựng bên dưới vẫn sử dụng bộ cài v2.3 gốc làm đầu vào và giữ các tên nội bộ cần thiết.
+**Author: WildAsian**
 
 ---
 
-## What's New in v2.3
+## Installation and progress monitoring
 - **4 macOS Install Sources in `3. Create VM & macOS` (plus Advanced Tuning):**
   1. **Online Recovery (~1 GB)** — default Apple Recovery download.
   2. **Full Offline Installer (13–20 GB)** — resumable download on Windows, cached in `~\.local\share\reims-ctl\installers\` so you can reuse or copy it across PCs.
@@ -26,12 +26,12 @@ MacNest VM phát triển từ [MacVMStudio by HauTranVN](https://github.com/toan
 ## English Overview
 
 ### What you get
-- **All-in-one offline installer (`MacVMStudio by HauTranVN Setup.exe`):** Includes the pre-patched QEMU + Reims-vGPU engine (no MSYS2, Rust, or manual building required) with a `VN | EN` language toggle.
+- **All-in-one offline installer (`MacNest-VM-1.0-Setup.exe`):** Includes the pre-patched QEMU + Reims-vGPU engine (no MSYS2, Rust, or manual building required) with a `VN | EN` language toggle.
 - **Real GPU Acceleration (Metal via Vulkan):** Supports Metal-accelerated graphics apps such as **Photoshop, Blender, Cinema 4D (C4D)**, etc., plus crisp **HiDPI Retina** display scaling.
 - **Flexible macOS Sources:** Download Online Recovery, download resumable Full Offline installers, browse for a local `.dmg`/`.img` installer, or import a pre-installed `.qcow2` disk.
 - **Two-way Integration (`MacVM Tools`):** Copy/paste text, images, and files between Windows and macOS (`Ctrl+C` ↔ `Cmd+V`), plus automatic folder sync (`C:\MacVM-Share` ↔ `~/MacVM-Share`) and WebDAV.
 - **Hardware Auto-Detection:** Automatically detects CPU, RAM, GPU, and display resolution on first launch for optimal settings.
-- *(Note: Multi-monitor is disabled in v2.3; single-display mode is enforced for stability.)*
+- *(Note: Multi-monitor is disabled in MacNest VM 1.0; single-display mode is enforced for stability.)*
 
 ### Requirements & Performance
 - **GPU:** Vulkan-capable GPU (AMD / NVIDIA / Intel) with up-to-date drivers.
@@ -46,21 +46,20 @@ MacNest VM phát triển từ [MacVMStudio by HauTranVN](https://github.com/toan
 
 ## Giới thiệu Tiếng Việt
 
-### Tính năng chính (v2.3)
-- **Bộ cài 1 file duy nhất (`MacVMStudio by HauTranVN Setup.exe`):** Đóng gói sẵn toàn bộ Engine đã vá (offline, không cần MSYS2/Rust hay tự build), có nút chuyển ngôn ngữ **`VN | EN`** khi cài.
-- **4 nguồn cài macOS linh hoạt (Mới ở v2.3):** Tải Online Recovery (~1 GB), tải **Full Offline Installer có Resume (13–20 GB)**, **chọn đường dẫn file bộ cài có sẵn (`.dmg`/`.img`)**, hoặc **nhập thẳng ổ cứng `.qcow2` đã cài sẵn** để vào Desktop trong 1 phút.
+### Tính năng chính
+- **Bộ cài 1 file duy nhất (`MacNest-VM-1.0-Setup.exe`):** Đóng gói sẵn toàn bộ Engine đã vá (offline, không cần MSYS2/Rust hay tự build), có nút chuyển ngôn ngữ **`VN | EN`** khi cài.
+- **4 nguồn cài macOS linh hoạt:** Tải Online Recovery (~1 GB), tải **Full Offline Installer có Resume (13–20 GB)**, **chọn đường dẫn file bộ cài có sẵn (`.dmg`/`.img`)**, hoặc **nhập thẳng ổ cứng `.qcow2` đã cài sẵn** để vào Desktop trong 1 phút.
 - **Thanh ProgressBar & Theo dõi cài đặt trực tiếp (Live Monitor):** Hiện đúng `%` lúc tải / chuyển đổi DMG / copy ổ; khi đang cài trong macOS Recovery thì tự đo dung lượng `disk.qcow2` tăng thực tế (+MB/s), CPU%, tốc độ I/O và ghi nhịp tim vào log mỗi phút để chắc chắn không bị treo.
 - **Tăng tốc đồ họa thật (Metal qua Vulkan):** Chạy mượt giao diện macOS, hỗ trợ **HiDPI Retina (1:1)** và các phần mềm đồ họa nặng cần Metal như **Photoshop, Blender, Cinema 4D (C4D)**...
 - **Trao đổi dữ liệu 2 chiều (`MacVM Tools`):** Copy/paste chữ, ảnh, file qua lại giữa Windows và macOS (`Ctrl+C ↔ Cmd+V`), tự đồng bộ thư mục `C:\MacVM-Share ↔ ~/MacVM-Share` và hỗ trợ WebDAV.
-- *(Lưu ý: Bản v2.3 cố định chạy 1 màn hình để đảm bảo ổn định nhất.)*
+- *(Lưu ý: Bản 1.0 cố định chạy 1 màn hình để đảm bảo ổn định nhất.)*
 
 ### Hướng dẫn nhanh
-1. Tải `MacVMStudio-by-HauTranVN-v2.3-Full.zip` tại mục [**Releases**](https://github.com/toanhau/MacVMStudio-by-HauTranVN/releases/latest) và giải nén.
-2. Chạy **`MacVMStudio by HauTranVN Setup.exe`** → bấm **Cài đặt ngay** (khởi động lại Windows 1 lần nếu mới bật WHPX).
-3. Mở **MacVMStudio by HauTranVN** → bấm **3. Tạo VM & Tải macOS** (chọn tải mới hoặc chọn file macOS có sẵn) → **Khởi động macOS**.
+1. Tải `MacNest-VM-1.0-Setup.exe` từ [GitHub Releases](https://github.com/WildAsian/MacNest-VM/releases/tag/v1.0.0).
+2. Chạy **`MacNest-VM-1.0-Setup.exe`** → bấm **Cài đặt ngay** (khởi động lại Windows 1 lần nếu mới bật WHPX).
+3. Mở **MacNest VM** → bấm **3. Tạo VM & Tải macOS** (chọn tải mới hoặc chọn file macOS có sẵn) → **Khởi động macOS**.
 4. Sau khi cài xong, vào tab **Tinh chỉnh Nâng cao** bấm **Tháo đĩa cài (Eject)** để mở tốc độ NVMe (và tự bật lại mạng nếu cài offline).
 5. Trong macOS, mở đĩa `MACVM_SETUP` ngoài Desktop → bấm đúp `Install MacVM Tools.terminal` (1 lần duy nhất).
-6. Xem hướng dẫn chi tiết (kèm ảnh chụp & bảng thời gian chờ) trong 2 file PDF đi kèm trong gói Zip.
 
 ---
 
@@ -78,12 +77,12 @@ MacNest VM phát triển từ [MacVMStudio by HauTranVN](https://github.com/toan
 
 ### Build the Windows GUI & Installer (no Visual Studio needed)
 ```powershell
-git clone https://github.com/toanhau/MacVMStudio-by-HauTranVN.git
-cd MacVMStudio-by-HauTranVN
+git clone https://github.com/WildAsian/MacNest-VM.git
+cd MacNest-VM
 .\build.ps1
 ```
 Compiled executables (`MacVMStudio.exe`, `MacVMDrop.exe`, `SetupStub.exe`) are output to `dist/`.  
-Pre-compiled binaries and the offline patched QEMU + Reims-vGPU engine are distributed in [**Releases**](https://github.com/toanhau/MacVMStudio-by-HauTranVN/releases/latest) (excluded from Git to keep the repository lightweight).
+Pre-compiled binaries and the offline patched QEMU + Reims-vGPU engine are distributed in [**Releases**](https://github.com/WildAsian/MacNest-VM/releases) (excluded from Git to keep the repository lightweight).
 
 ### Bản dựng Glass cho Windows x64
 
@@ -91,7 +90,7 @@ Pre-compiled binaries and the offline patched QEMU + Reims-vGPU engine are distr
 .\build.ps1 -ReleaseArchive C:\Downloads\MacVMStudio-by-HauTranVN-v2.3-Full.zip
 ```
 
-Dùng Python 3.11 trở lên để đóng gói. Script kiểm tra SHA-256 của ZIP và bộ cài v2.3, sau đó tạo `dist\MacVMStudio-Glass-Setup.exe` với giao diện mới, engine Reims/QEMU và MacVM Tools. Khi nâng cấp, trình cài đặt giữ lại `macvm-studio.cfg` hiện có.
+Tham số `-ReleaseArchive` dùng ZIP v2.3 làm đầu vào dựng engine. Dùng Python 3.11 trở lên để đóng gói. Script kiểm tra SHA-256 của ZIP và bộ cài v2.3, sau đó tạo `dist\MacVMStudio-Glass-Setup.exe` với giao diện mới, engine Reims/QEMU và MacVM Tools. Khi nâng cấp, trình cài đặt giữ lại `macvm-studio.cfg` hiện có.
 
 | Nhu cầu | Tùy chọn |
 | --- | --- |
@@ -111,13 +110,6 @@ Trên Windows, Reims dùng thiết bị phát và thu mặc định qua DirectSo
 
 ---
 
-## Donate / Ủng hộ tác giả
-
-Nếu dự án này giúp ích cho công việc của bạn, bạn có thể ủng hộ mình qua PayPal:  
-👉 **[https://paypal.me/hautranvn](https://paypal.me/hautranvn)**
-
----
-
 ## Credits & Acknowledgements
 
 This project builds upon and bundles work from the following open-source projects and authors:
@@ -125,4 +117,3 @@ This project builds upon and bundles work from the following open-source project
 - **[QEMU](https://www.qemu.org/)** — Open-source machine emulator and virtualizer.
 - **[OpenCore](https://github.com/acidanthera/OpenCorePkg), [Lilu](https://github.com/acidanthera/Lilu), & [RestrictEvents](https://github.com/acidanthera/RestrictEvents)** by **Acidanthera** — macOS bootloader and kernel extensions.
 - **[SDL3](https://github.com/libsdl-org/SDL)** — Cross-platform windowing and input layer.
-- **MacVMStudio packaging, patches & bilingual guides** by **HauTranVN**.
