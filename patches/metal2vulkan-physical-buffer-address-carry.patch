@@ -1,0 +1,84 @@
+diff --git a/crates/metal2vulkan/src/cache/mod.rs b/crates/metal2vulkan/src/cache/mod.rs
+index d5cbd7424..91c8efb77 100644
+--- a/crates/metal2vulkan/src/cache/mod.rs
++++ b/crates/metal2vulkan/src/cache/mod.rs
+@@ -60,7 +60,7 @@ mod tests;
+ /// unchanged version, and its bless records the version. Independent of the crate's version and of
+ /// [`ARTIFACT_FORMAT_VERSION`]. The commit that bumps it says what changed; this comment keeps no
+ /// history.
+-pub const SEMANTICS_VERSION: u32 = 2308;
++pub const SEMANTICS_VERSION: u32 = 2309;
+ 
+ /// The byte-layout version of encoded artifacts (`CompiledFunction::to_bytes` and the
+ /// [`PipelineArtifact`] encodings). Every encoded artifact carries it, and a decode under another
+diff --git a/crates/metal2vulkan/src/lower/access/psb.rs b/crates/metal2vulkan/src/lower/access/psb.rs
+index 41927edb8..f7d41a4b9 100644
+--- a/crates/metal2vulkan/src/lower/access/psb.rs
++++ b/crates/metal2vulkan/src/lower/access/psb.rs
+@@ -69,6 +69,32 @@ fn u64_ty(fb: &mut FunctionBuilder<'_>) -> BResult<TypeId> {
+     })
+ }
+ 
++/// Add a zero-extended offset using two 32-bit words. Windows AMD Vulkan drivers can
++/// miscompile a 64-bit addition in the address feeding `OpConvertUToPtr`.
++fn add_direct_offset(fb: &mut FunctionBuilder<'_>, base: Value, offset: Value) -> BResult<Value> {
++    let pair_ty = u32_pair_ty(fb)?;
++    let pair = fb.convert(ConvOp::Bitcast, base, pair_ty)?;
++    let low = fb.composite_extract(pair, &[0])?;
++    let high = fb.composite_extract(pair, &[1])?;
++    let sum = u32_op(fb, BinOp::IAdd, low, offset)?;
++    let carry = fb.binary(BinOp::ULessThan, sum, low)?;
++    let zero = k32(fb, 0)?;
++    let one = k32(fb, 1)?;
++    let carry = fb.select(carry, one, zero)?;
++    let high = u32_op(fb, BinOp::IAdd, high, carry)?;
++    let pair = fb.composite_construct(pair_ty, &[sum, high])?;
++    let address_ty = u64_ty(fb)?;
++    fb.convert(ConvOp::Bitcast, pair, address_ty)
++}
++
++fn u32_pair_ty(fb: &mut FunctionBuilder<'_>) -> BResult<TypeId> {
++    let word = fb.module().ty(Type::Int {
++        width: 32,
++        signed: false,
++    })?;
++    fb.module().ty(Type::Vector { elem: word, len: 2 })
++}
++
+ /// A `u64` constant.
+ pub fn k64(fb: &mut FunctionBuilder<'_>, v: u64) -> BResult<Value> {
+     let ty = u64_ty(fb)?;
+@@ -205,9 +231,8 @@ enum Reach {
+     /// read as signed is in `[-2^31, 2^31)`, the biased one is that offset plus 2^31 exactly, and
+     /// the sum is the address plus the offset. A unit index `x + c` with a constant `c` folds
+     /// `c`'s bytes into the bias: `(x + c) * s + 2^31` is `x * s + (c * s + 2^31)` modulo 2^32.
+-    /// The bias is one 32-bit add, which a device fuses with the index's shift; the offset is
+-    /// zero-extended, which a device splits into a scalar base and a vector offset; no shift of
+-    /// the offset in 64 bits and no pointer bitcast. It holds the alignment the binder holds the
++    /// The bias is one 32-bit add. The address sum carries into the upper word before the
++    /// shader forms the physical pointer. It holds the alignment the binder holds the
+     /// slot's address to (`RuntimeFact::AddressAlignment`).
+     Direct(u32),
+ }
+@@ -401,9 +426,7 @@ impl PsbMem {
+                 let bias = (c << shift).wrapping_add(SLOT_ADDRESS_BIAS as u32);
+                 let bias = k32(fb, bias)?;
+                 let at = u32_op(fb, BinOp::IAdd, at, bias)?;
+-                let u64_ = u64_ty(fb)?;
+-                let d = fb.convert(ConvOp::UConvert, at, u64_)?;
+-                let addr = fb.binary(BinOp::IAdd, self.base, d)?;
++                let addr = add_direct_offset(fb, self.base, at)?;
+                 self.place(fb, addr, ty, load)
+             }
+         }
+@@ -495,9 +518,7 @@ impl PsbMem {
+                 let bias = c.wrapping_add(at).wrapping_add(SLOT_ADDRESS_BIAS as u32);
+                 let bias = k32(fb, bias)?;
+                 let biased = u32_op(fb, BinOp::IAdd, x, bias)?;
+-                let u64_ = u64_ty(fb)?;
+-                let d = fb.convert(ConvOp::UConvert, biased, u64_)?;
+-                let addr = fb.binary(BinOp::IAdd, self.base, d)?;
++                let addr = add_direct_offset(fb, self.base, biased)?;
+                 Ok((self.place(fb, addr, pointee, load)?, align))
+             }
+         }

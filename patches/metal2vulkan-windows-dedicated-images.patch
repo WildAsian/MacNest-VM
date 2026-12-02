@@ -1,0 +1,17 @@
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index ef71a2753..e7662af86 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -3415,7 +3415,11 @@ impl Made {
+         let placed = dedicated.requires_dedicated_allocation == vk::FALSE
+             && bits & (1 << core.memory_type(MemoryClass::Private)) != 0;
+         // Where the device-local memory has no texture block left, memory of its own.
+-        let pooled = match placed && matches!(bind, Bind::Pooled) {
++        static DEDICATED_IMAGES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        let dedicated_images = cfg!(windows) && *DEDICATED_IMAGES.get_or_init(|| {
++            std::env::var_os("MACVM_RADEON_DEDICATED_IMAGES").is_some_and(|value| value == "1")
++        });
++        let pooled = match placed && !dedicated_images && matches!(bind, Bind::Pooled) {
+             true => match (core.places).place(core, requirements.size, requirements.alignment) {
+                 Ok(found) => Some(found),
+                 Err(error) if error.is_out_of_device_memory() => None,

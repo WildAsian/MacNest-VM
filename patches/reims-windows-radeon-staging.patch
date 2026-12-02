@@ -1,0 +1,62 @@
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+@@ -1743,6 +1743,26 @@
+         crate::answer::count_kind(IMPORTS_READ_ONLY);
+         return Some(made_import(sel, codes, made, first - start, &noted));
+     }
++    static RADEON_IMPORT_MODE: OnceLock<String> = OnceLock::new();
++    let mode = RADEON_IMPORT_MODE
++        .get_or_init(|| std::env::var("MACVM_RADEON_HOST_IMPORT").unwrap_or_default());
++    let facts = device.facts();
++    if stage_radeon_import(cfg!(windows), facts.vendor_id, facts.device_id, mode, codes.made) {
++        // Preserve Metal's writable memory semantics by using the existing staging path, which
++        // copies CPU writes before submission and merges GPU writes after completion.
++        let made = copied(
++            device,
++            sel,
++            codes,
++            (at, len),
++            &then,
++            &"Windows Radeon host-pointer experiment",
++            Kind::Merges,
++            |uncopied| refused_uncopied(sel, uncopied),
++        )?;
++        crate::answer::count_kind("rt-windows-radeon-staged-import");
++        return Some(made_import(sel, codes, made, first - start, &noted));
++    }
+     // Held from before the pages' mappings are asked about, so no fold maps them through dma-bufs
+     // before rt takes their pointer, nor while rt holds it.
+     let held = Held::of(at, len);
+@@ -1755,6 +1775,31 @@
+     }
+     let made = by_pointer(device, sel, codes, (at, len), &then, held)?;
+     Some(made_import(sel, codes, made, first - start, &noted))
++}
++
++/// Whether the Windows Radeon experiment should stage an import in device-owned memory.
++/// The choice is opt-in so an unverified workaround never changes other GPU profiles.
++fn stage_radeon_import(windows: bool, vendor: u32, device: u32, mode: &str, code: &str) -> bool {
++    windows
++        && vendor == 0x1002
++        && matches!(device, 0x73ef | 0x1681)
++        && (mode == "all" || (mode == "scanout" && code == "rt-imports-scanout"))
++}
++
++#[cfg(test)]
++#[test]
++fn radeon_staging_targets_only_the_selected_windows_imports() {
++    const SCANOUT: &str = "rt-imports-scanout";
++    const BUFFER: &str = "rt-imports-buffer";
++    for device in [0x73ef, 0x1681] {
++        assert!(stage_radeon_import(true, 0x1002, device, "scanout", SCANOUT));
++        assert!(!stage_radeon_import(true, 0x1002, device, "scanout", BUFFER));
++        assert!(stage_radeon_import(true, 0x1002, device, "all", BUFFER));
++        assert!(!stage_radeon_import(false, 0x1002, device, "all", BUFFER));
++        assert!(!stage_radeon_import(true, 0x1002, device, "", SCANOUT));
++    }
++    assert!(!stage_radeon_import(true, 0x8086, 0x1681, "all", BUFFER));
++    assert!(!stage_radeon_import(true, 0x1002, 0x73ff, "all", BUFFER));
+ }
+ 
+ /// [`import_pages`]'s import made, `made` its block and the offset of the pages' first byte in it,
