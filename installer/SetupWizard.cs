@@ -284,7 +284,7 @@ namespace MacVMStudioSetup
     {
         public const string AppDisplayName = "MacNest VM";
         private const string LegacyInstallDirectory = "MacVMStudio by HauTranVN";
-        public const string AppVersion = "1.0";
+        public const string AppVersion = "1.1";
         public const string Magic = "MVMSFX23";
 
         [DllImport("WinHvPlatform.dll")]
@@ -602,7 +602,7 @@ namespace MacVMStudioSetup
                     if (k == null) return;
                     k.SetValue("DisplayName", AppDisplayName);
                     k.SetValue("DisplayVersion", AppVersion);
-                    k.SetValue("Publisher", "HauTranVN");
+                    k.SetValue("Publisher", "WildAsian");
                     k.SetValue("DisplayIcon", exePath);
                     k.SetValue("InstallLocation", appDir);
                     k.SetValue("UninstallString", "\"" + Path.Combine(appDir, "Uninstall.cmd") + "\"");
@@ -795,8 +795,8 @@ namespace MacVMStudioSetup
         {
             Text = InstallerCore.AppDisplayName + Tr(" — Trình cài đặt (v", " — Installer (v") + InstallerCore.AppVersion + ")";
             _lblSub.Text = Tr(
-                "Phiên bản v1.0 · Bộ cài Offline đầy đủ bản vá (Nhập file macOS offline · Thanh tiến trình trực tiếp)",
-                "Version 1.0 · Offline Installer with All Patches (Local macOS Image Import · Live Progress Monitor)");
+                "Phiên bản v1.1 · Bộ cài Offline đầy đủ bản vá (Nhập file macOS offline · Thanh tiến trình trực tiếp)",
+                "Version 1.1 · Offline Installer with All Patches (Local macOS Image Import · Live Progress Monitor)");
 
             // Update VN / EN toggle visuals
             _btnLangVi.Fill = !_isEn ? Theme.Blue : Color.FromArgb(38, 38, 46);

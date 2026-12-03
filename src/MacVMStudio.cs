@@ -19,7 +19,9 @@ namespace MacVMStudio
 {
     public class AppConfig
     {
-        public string Lang = "vi"; // "vi" or "en"
+        public string Lang = "vi";
+        public string Theme = "auto";
+        public string QemuPath = "";
         public string Mode = "native";
         public string VmName = "macos-vm";
         public string MacOS = "tahoe";
@@ -51,28 +53,78 @@ namespace MacVMStudio
 
     internal static class MacTheme
     {
-        public static readonly Color Canvas = Color.FromArgb(14, 22, 36);
-        public static readonly Color Toolbar = Color.FromArgb(25, 38, 57);
-        public static readonly Color SetupBar = Color.FromArgb(20, 31, 49);
-        public static readonly Color Footer = Color.FromArgb(19, 29, 45);
-        public static readonly Color Card = Color.FromArgb(29, 45, 64);
-        public static readonly Color CardBorder = Color.FromArgb(73, 101, 132);
-        public static readonly Color Divider = Color.FromArgb(45, 45, 53);
-        public static readonly Color Input = Color.FromArgb(34, 53, 73);
-        public static readonly Color ConsoleBg = Color.FromArgb(16, 16, 20);
+        public static bool Light { get; set; }
 
-        public static readonly Color Blue = Color.FromArgb(31, 102, 208);
-        public static readonly Color Green = Color.FromArgb(48, 209, 88);
-        public static readonly Color Red = Color.FromArgb(255, 69, 58);
-        public static readonly Color Amber = Color.FromArgb(255, 159, 10);
-        public static readonly Color Indigo = Color.FromArgb(94, 92, 230);
-        public static readonly Color Teal = Color.FromArgb(50, 173, 230);
-        public static readonly Color NeutralBtn = Color.FromArgb(48, 48, 56);
-        public static readonly Color NeutralBorder = Color.FromArgb(68, 68, 78);
+        private static readonly int[,] Palette =
+        {
+            { 0x0E1624, 0xD9E9F8 },
+            { 0x192639, 0xF2F8FF },
+            { 0x141F31, 0xE8F3FD },
+            { 0x131D2D, 0xEAF3FD },
+            { 0x1D2D40, 0xF3FAFF },
+            { 0x496584, 0x9DB5CE },
+            { 0x2D2D35, 0xC3D4E6 },
+            { 0x223549, 0xE3EFFB },
+            { 0x101014, 0xF6FAFF },
+            { 0x1F66D0, 0x205CB6 },
+            { 0x30D158, 0x127842 },
+            { 0xFF453A, 0xB42635 },
+            { 0xFF9F0A, 0x8B5208 },
+            { 0x5E5CE6, 0x5043AA },
+            { 0x32ADE6, 0x086886 },
+            { 0x303038, 0xE8F1FB },
+            { 0x44444E, 0x9EB5CD },
+            { 0xF5F5F7, 0x182D48 },
+            { 0xA6A6B0, 0x3D5571 },
+            { 0x9EB1C9, 0x506982 }
+        };
 
-        public static readonly Color TextPrimary = Color.FromArgb(245, 245, 247);
-        public static readonly Color TextSecondary = Color.FromArgb(166, 166, 176);
-        public static readonly Color TextMuted = Color.FromArgb(158, 177, 201);
+        public static Color Canvas { get { return Tone(0x0E1624, 0xD9E9F8); } }
+        public static Color Toolbar { get { return Tone(0x192639, 0xF2F8FF); } }
+        public static Color SetupBar { get { return Tone(0x141F31, 0xE8F3FD); } }
+        public static Color Footer { get { return Tone(0x131D2D, 0xEAF3FD); } }
+        public static Color Card { get { return Tone(0x1D2D40, 0xF3FAFF); } }
+        public static Color CardBorder { get { return Tone(0x496584, 0x9DB5CE); } }
+        public static Color Divider { get { return Tone(0x2D2D35, 0xC3D4E6); } }
+        public static Color Input { get { return Tone(0x223549, 0xE3EFFB); } }
+        public static Color ConsoleBg { get { return Tone(0x101014, 0xF6FAFF); } }
+        public static Color Blue { get { return Tone(0x1F66D0, 0x205CB6); } }
+        public static Color Green { get { return Tone(0x30D158, 0x127842); } }
+        public static Color Red { get { return Tone(0xFF453A, 0xB42635); } }
+        public static Color Amber { get { return Tone(0xFF9F0A, 0x8B5208); } }
+        public static Color Indigo { get { return Tone(0x5E5CE6, 0x5043AA); } }
+        public static Color Teal { get { return Tone(0x32ADE6, 0x086886); } }
+        public static Color NeutralBtn { get { return Tone(0x303038, 0xE8F1FB); } }
+        public static Color NeutralBorder { get { return Tone(0x44444E, 0x9EB5CD); } }
+        public static Color TextPrimary { get { return Tone(0xF5F5F7, 0x182D48); } }
+        public static Color TextSecondary { get { return Tone(0xA6A6B0, 0x3D5571); } }
+        public static Color TextMuted { get { return Tone(0x9EB1C9, 0x506982); } }
+
+        public static Color Tone(int dark, int light)
+        {
+            return Color.FromArgb(unchecked((int)0xFF000000) | (Light ? light : dark));
+        }
+
+        public static Color Recolor(Color color)
+        {
+            if (color.A != 255) return color;
+            int rgb = color.ToArgb() & 0xFFFFFF;
+            for (int i = 0; i < Palette.GetLength(0); i++)
+                if (rgb == Palette[i, Light ? 0 : 1]) return Tone(Palette[i, 0], Palette[i, 1]);
+            return color;
+        }
+
+        public static bool ResolveLight(string mode)
+        {
+            if (mode == "light") return true;
+            if (mode == "dark" || SystemInformation.HighContrast) return false;
+            try
+            {
+                return object.Equals(Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0), 1);
+            }
+            catch { return false; }
+        }
 
         public static GraphicsPath RoundedRect(Rectangle r, int radius)
         {
@@ -104,7 +156,7 @@ namespace MacVMStudio
         {
             try
             {
-                int dark = 1;
+                int dark = Light ? 0 : 1;
                 if (DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int)) != 0)
                     DwmSetWindowAttribute(handle, 19, ref dark, sizeof(int));
                 int backdrop = 3;
@@ -144,12 +196,21 @@ namespace MacVMStudio
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var path = MacTheme.RoundedRect(rect, Radius))
             using (var fill = new LinearGradientBrush(rect,
-                Color.FromArgb(225, MacTheme.Adjust(FillColor, 16)),
-                Color.FromArgb(245, MacTheme.Adjust(FillColor, -8)), 70f))
+                Color.FromArgb(155, MacTheme.Adjust(FillColor, 18)),
+                Color.FromArgb(220, MacTheme.Adjust(FillColor, -7)), 70f))
             using (var pen = new Pen(BorderColor, 1f))
             {
                 e.Graphics.FillPath(fill, path);
                 e.Graphics.DrawPath(pen, path);
+                if (rect.Width > 9 && rect.Height > 9)
+                {
+                    var inside = Rectangle.Inflate(rect, -2, -2);
+                    using (var rim = MacTheme.RoundedRect(inside, Math.Max(2, Radius - 2)))
+                    using (var sheen = new LinearGradientBrush(inside,
+                        Color.FromArgb(MacTheme.Light ? 200 : 108, Color.White), Color.Transparent, 95f))
+                    using (var light = new Pen(sheen, 1f))
+                        e.Graphics.DrawPath(light, rim);
+                }
             }
         }
     }
@@ -161,6 +222,8 @@ namespace MacVMStudio
         public int Radius = 8;
         private bool _hover;
         private bool _down;
+        private int _sheen;
+        private System.Windows.Forms.Timer _sheenTimer;
 
         public MacButton()
         {
@@ -187,21 +250,49 @@ namespace MacVMStudio
         protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
-        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { _hover = false; _down = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; AnimateSheen(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; _down = false; AnimateSheen(); base.OnMouseLeave(e); }
+        protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+
+        private void AnimateSheen()
+        {
+            if (!SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast)
+            {
+                _sheen = _hover ? 18 : 0;
+                Invalidate();
+                return;
+            }
+            if (_sheenTimer == null)
+            {
+                _sheenTimer = new System.Windows.Forms.Timer { Interval = 16 };
+                _sheenTimer.Tick += delegate
+                {
+                    _sheen = Math.Max(0, Math.Min(18, _sheen + (_hover ? 3 : -3)));
+                    Invalidate();
+                    if (_sheen == 0 || _sheen == 18) _sheenTimer.Stop();
+                };
+            }
+            _sheenTimer.Start();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _sheenTimer != null) _sheenTimer.Dispose();
+            base.Dispose(disposing);
+        }
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { _down = true; Invalidate(); } base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            Color bg = !Enabled ? Color.FromArgb(38, 38, 44)
+            if (Width < 2 || Height < 2) return;
+            Color bg = !Enabled ? MacTheme.Input
                      : _down ? MacTheme.Adjust(FillColor, -18)
-                     : _hover ? MacTheme.Adjust(FillColor, 16)
-                     : FillColor;
+                     : MacTheme.Adjust(FillColor, MacTheme.Light ? -_sheen : _sheen);
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var path = MacTheme.RoundedRect(rect, Radius))
-            using (var brush = new SolidBrush(bg))
+            using (var brush = new LinearGradientBrush(rect, MacTheme.Adjust(bg, 10), bg, 90f))
             {
                 e.Graphics.FillPath(brush, path);
                 if (BorderColor != Color.Transparent)
@@ -211,8 +302,8 @@ namespace MacVMStudio
                 }
             }
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(rect, -3, -3));
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(4, 0, Width - 8, Height),
-                Enabled ? ForeColor : MacTheme.TextMuted,
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(4, 0, Math.Max(1, Width - 8), Height),
+                Enabled ? (FillColor == MacTheme.Green && !MacTheme.Light ? Color.FromArgb(14, 26, 18) : FillColor == MacTheme.Blue || FillColor == MacTheme.Green || FillColor == MacTheme.Red || FillColor == MacTheme.Indigo ? Color.White : ForeColor) : MacTheme.TextMuted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
@@ -334,7 +425,7 @@ namespace MacVMStudio
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var outer = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var bgPath = MacTheme.RoundedRect(outer, 8))
-            using (var bgBrush = new SolidBrush(Color.FromArgb(24, 24, 29)))
+            using (var bgBrush = new SolidBrush(MacTheme.Input))
             using (var bdPen = new Pen(MacTheme.CardBorder, 1f))
             {
                 e.Graphics.FillPath(bgBrush, bgPath);
@@ -356,7 +447,7 @@ namespace MacVMStudio
                 else if (i == _hoverIndex)
                 {
                     using (var thumb = MacTheme.RoundedRect(r, 6))
-                    using (var tb = new SolidBrush(Color.FromArgb(38, 38, 46)))
+                    using (var tb = new SolidBrush(MacTheme.Adjust(MacTheme.Input, MacTheme.Light ? -12 : 18)))
                         e.Graphics.FillPath(tb, thumb);
                 }
                 Color fg = i == _selectedIndex ? Color.White : MacTheme.TextSecondary;
@@ -402,7 +493,7 @@ namespace MacVMStudio
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            Color track = _checked ? MacTheme.Green : Color.FromArgb(62, 62, 72);
+            Color track = _checked ? MacTheme.Green : MacTheme.NeutralBorder;
             using (var p = MacTheme.RoundedRect(r, Height / 2))
             using (var b = new SolidBrush(track))
                 e.Graphics.FillPath(b, p);
@@ -445,8 +536,8 @@ namespace MacVMStudio
             Size = new Size(124, 28);
             BackColor = Color.Transparent;
 
-            _btnMinus = new MacButton { Text = "−", Size = new Size(26, 22), Radius = 6, FillColor = Color.FromArgb(56, 56, 66) };
-            _btnPlus = new MacButton { Text = "+", Size = new Size(26, 22), Radius = 6, FillColor = Color.FromArgb(56, 56, 66) };
+            _btnMinus = new MacButton { Text = "−", Size = new Size(26, 22), Radius = 6, FillColor = MacTheme.NeutralBtn };
+            _btnPlus = new MacButton { Text = "+", Size = new Size(26, 22), Radius = 6, FillColor = MacTheme.NeutralBtn };
             _btnMinus.Click += (s, e) => Value = _val - _step;
             _btnPlus.Click += (s, e) => Value = _val + _step;
             Controls.Add(_btnMinus);
@@ -457,9 +548,14 @@ namespace MacVMStudio
         private void LayoutButtons()
         {
             if (_btnMinus == null || _btnPlus == null) return;
-            _btnMinus.Location = new Point(3, (Height - _btnMinus.Height) / 2);
-            _btnPlus.Location = new Point(Width - _btnPlus.Width - 3, (Height - _btnPlus.Height) / 2);
+            int pad = Math.Max(2, Height / 9);
+            int buttonHeight = Math.Max(1, Height - pad * 2);
+            int buttonWidth = Math.Min(buttonHeight + pad, Math.Max(1, (Width - pad * 4) / 4));
+            _btnMinus.SetBounds(pad, pad, buttonWidth, buttonHeight);
+            _btnPlus.SetBounds(Width - pad - buttonWidth, pad, buttonWidth, buttonHeight);
         }
+
+        protected override bool ScaleChildren { get { return false; } }
 
         protected override void OnResize(EventArgs e)
         {
@@ -481,7 +577,9 @@ namespace MacVMStudio
             string txt = _val + (string.IsNullOrEmpty(Suffix) ? "" : " " + Suffix);
             using (var f = new Font("Segoe UI Semibold", 8.75f, FontStyle.Bold))
             {
-                TextRenderer.DrawText(e.Graphics, txt, f, new Rectangle(30, 0, Width - 60, Height),
+                int left = _btnMinus.Right + 2;
+                int width = Math.Max(1, _btnPlus.Left - left - 2);
+                TextRenderer.DrawText(e.Graphics, txt, f, new Rectangle(left, 0, width, Height),
                     MacTheme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             }
         }
@@ -648,7 +746,7 @@ namespace MacVMStudio
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            Color bg = _checked ? Color.FromArgb(30, 46, 68) : (_hover ? Color.FromArgb(40, 40, 48) : Color.FromArgb(34, 34, 42));
+            Color bg = _checked ? MacTheme.Input : (_hover ? MacTheme.NeutralBtn : MacTheme.Card);
             Color bd = _checked ? MacTheme.Blue : MacTheme.CardBorder;
             using (var p = MacTheme.RoundedRect(r, 8))
             using (var b = new SolidBrush(bg))
@@ -675,12 +773,13 @@ namespace MacVMStudio
             }
             else
             {
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(tx, 4, Width - tx - 10, 18),
+                int lineHeight = Height / 2;
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(tx, 1, Width - tx - 10, lineHeight),
                     MacTheme.TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 using (var sf = new Font("Segoe UI", 7.85f))
                 {
-                    TextRenderer.DrawText(g, SubText, sf, new Rectangle(tx, 21, Width - tx - 10, 16),
-                        _checked ? Color.FromArgb(182, 208, 240) : MacTheme.TextSecondary,
+                    TextRenderer.DrawText(g, SubText, sf, new Rectangle(tx, lineHeight, Width - tx - 10, lineHeight - 2),
+                        MacTheme.TextSecondary,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 }
             }
@@ -798,11 +897,16 @@ namespace MacVMStudio
         private Panel _pnlTop;
         private Label _lblAppTitle;
         private Label _lblAppSub;
+        private ComboBox _cbTheme;
+        private Label _lblQemu;
+        private TextBox _txtQemu;
+        private MacButton _btnBrowseQemu, _btnRevealQemu, _btnDefaultQemu;
+        private bool _updatingTheme;
+        private static readonly string[] ThemeModes = { "auto", "light", "dark" };
         private MacStatusPill _pillWhpx, _pillEngine, _pillTools;
         private MacSegmentedControl _segLang;
 
         private Panel _pnlSetupBar;
-        private Label _lblSetupBarTitle;
         private MacButton _btnStep1Whpx, _btnStep2Engine, _btnStep3Create, _btnStep4Tools, _btnStepDoctor;
         private bool _layingOut;
         private ToolTip _displayTips;
@@ -937,6 +1041,7 @@ namespace MacVMStudio
             _reimsUtil = Path.Combine(cargoBin, "reims-util.exe");
 
             LoadConfig();
+            MacTheme.Light = MacTheme.ResolveLight(_cfg.Theme);
             InitializeUI();
             ApplyLanguage();
             UpdatePresetButtonsVisual();
@@ -953,7 +1058,7 @@ namespace MacVMStudio
             ClipBridge.LogBilingual = (vi, en) => AppendLog(vi + "\n", en + "\n", MacTheme.Teal);
 
             _statusTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-            _statusTimer.Tick += delegate { RefreshLiveStatus(); };
+            _statusTimer.Tick += delegate { if (_cfg.Theme == "auto") ApplyTheme(); RefreshLiveStatus(); };
             _statusTimer.Start();
 
             _animTimer = new System.Windows.Forms.Timer { Interval = 90 };
@@ -974,8 +1079,7 @@ namespace MacVMStudio
         private void InitializeUI()
         {
             DoubleBuffered = true;
-            AutoScaleDimensions = new SizeF(96, 96);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(1160, 704);
             MinimumSize = new Size(630, 520);
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -1031,7 +1135,15 @@ namespace MacVMStudio
                 SaveConfig();
             };
 
-            _pnlTop.Controls.AddRange(new Control[] { icon, _lblAppTitle, _lblAppSub, _pillWhpx, _pillEngine, _pillTools, _segLang });
+            _cbTheme = MakeCombo(0, 0, 106, new[] { "System", "Light", "Dark" }, Array.IndexOf(ThemeModes, _cfg.Theme));
+            _cbTheme.SelectedIndexChanged += (s, e) =>
+            {
+                if (_updatingTheme || _cbTheme.SelectedIndex < 0) return;
+                _cfg.Theme = ThemeModes[_cbTheme.SelectedIndex];
+                ApplyTheme();
+                SaveConfig();
+            };
+            _pnlTop.Controls.AddRange(new Control[] { icon, _lblAppTitle, _lblAppSub, _pillWhpx, _pillEngine, _pillTools, _segLang, _cbTheme });
 
             // ===== 2. HORIZONTAL 1-CLICK SETUP BAR RIGHT AT THE TOP (#3) =====
             _pnlSetupBar = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = MacTheme.SetupBar };
@@ -1039,15 +1151,6 @@ namespace MacVMStudio
             {
                 using (var pen = new Pen(MacTheme.Divider, 1f))
                     e.Graphics.DrawLine(pen, 0, _pnlSetupBar.Height - 1, _pnlSetupBar.Width, _pnlSetupBar.Height - 1);
-            };
-
-            _lblSetupBarTitle = new Label
-            {
-                Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
-                ForeColor = MacTheme.TextSecondary,
-                Location = new Point(16, 13),
-                Size = new Size(132, 18),
-                UseMnemonic = false
             };
 
             _btnStep1Whpx = new MacButton { Size = new Size(176, 28), Radius = 7, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
@@ -1065,7 +1168,7 @@ namespace MacVMStudio
             _btnStepDoctor = new MacButton { Size = new Size(154, 28), Radius = 7, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
             _btnStepDoctor.Click += (s, e) => RunDoctorCheck();
 
-            _pnlSetupBar.Controls.AddRange(new Control[] { _lblSetupBarTitle, _btnStep1Whpx, _btnStep2Engine, _btnStep3Create, _btnStep4Tools, _btnStepDoctor });
+            _pnlSetupBar.Controls.AddRange(new Control[] { _btnStep1Whpx, _btnStep2Engine, _btnStep3Create, _btnStep4Tools, _btnStepDoctor });
 
             // ===== 3. BOTTOM CREDITS FOOTER =====
             _pnlFoot = new Panel { Dock = DockStyle.Bottom, Height = 34, BackColor = MacTheme.Footer };
@@ -1087,7 +1190,7 @@ namespace MacVMStudio
             {
                 Size = new Size(140, 24),
                 Radius = 6,
-                FillColor = Color.FromArgb(42, 42, 50),
+                FillColor = MacTheme.NeutralBtn,
                 BorderColor = MacTheme.CardBorder,
                 Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold)
             };
@@ -1100,7 +1203,7 @@ namespace MacVMStudio
             {
                 if (_pnlBody.ClientRectangle.IsEmpty) return;
                 using (var brush = new LinearGradientBrush(_pnlBody.ClientRectangle,
-                    MacTheme.Canvas, Color.FromArgb(24, 49, 71), 28f))
+                    MacTheme.Canvas, MacTheme.Tone(0x254968, 0xB6D8F6), 32f))
                     args.Graphics.FillRectangle(brush, _pnlBody.ClientRectangle);
             };
             _pnlLeft = new Panel { Location = new Point(14, 10), Size = new Size(540, 520), BackColor = Color.Transparent };
@@ -1109,12 +1212,14 @@ namespace MacVMStudio
             {
                 Location = new Point(0, 0),
                 Size = new Size(540, 30),
-                ActiveFill = Color.FromArgb(58, 58, 68)
+                ActiveFill = MacTheme.Blue
             };
             _segView.SelectedIndexChanged += (s, e) =>
             {
                 _pageOverview.Visible = (_segView.SelectedIndex == 0);
                 _pageAdvanced.Visible = (_segView.SelectedIndex == 1);
+                if (_pnlBody != null) _pnlBody.AutoScrollPosition = Point.Empty;
+                LayoutResponsive();
             };
             _pnlLeft.Controls.Add(_segView);
 
@@ -1160,8 +1265,8 @@ namespace MacVMStudio
                 Location = new Point(12, 56),
                 Size = new Size(534, 48),
                 Radius = 9,
-                FillColor = Color.FromArgb(24, 24, 30),
-                BorderColor = Color.FromArgb(46, 46, 56)
+                FillColor = MacTheme.Input,
+                BorderColor = MacTheme.CardBorder
             };
             _lblProgStage = new Label
             {
@@ -1169,7 +1274,7 @@ namespace MacVMStudio
                 Size = new Size(290, 18),
                 Font = new Font("Segoe UI Semibold", 8.25f, FontStyle.Bold),
                 ForeColor = MacTheme.TextSecondary,
-                BackColor = Color.FromArgb(24, 24, 30),
+                BackColor = MacTheme.Input,
                 AutoEllipsis = true,
                 UseMnemonic = false
             };
@@ -1179,7 +1284,7 @@ namespace MacVMStudio
                 Size = new Size(220, 18),
                 Font = new Font("Consolas", 8f),
                 ForeColor = MacTheme.Teal,
-                BackColor = Color.FromArgb(24, 24, 30),
+                BackColor = MacTheme.Input,
                 TextAlign = ContentAlignment.MiddleRight,
                 AutoEllipsis = true,
                 UseMnemonic = false
@@ -1205,7 +1310,7 @@ namespace MacVMStudio
                 Location = new Point(8, 8),
                 Size = new Size(518, 382),
                 BackColor = MacTheme.ConsoleBg,
-                ForeColor = Color.FromArgb(222, 222, 228),
+                ForeColor = MacTheme.TextPrimary,
                 Font = new Font("Consolas", 8.75f),
                 ReadOnly = true,
                 BorderStyle = BorderStyle.None
@@ -1225,6 +1330,16 @@ namespace MacVMStudio
             _pnlBody.SizeChanged += delegate { LayoutResponsive(); };
             Load += delegate
             {
+                using (var graphics = CreateGraphics())
+                {
+                    float scale = graphics.DpiX / 96f;
+                    if (scale > 1.01f)
+                    {
+                        _layingOut = true;
+                        try { Scale(new SizeF(scale, scale)); }
+                        finally { _layingOut = false; }
+                    }
+                }
                 var area = Screen.FromControl(this).WorkingArea;
                 Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
                 LayoutResponsive();
@@ -1250,47 +1365,62 @@ namespace MacVMStudio
                 Func<int, int> dip = value => (int)Math.Round(value * scale);
                 int w = ClientSize.Width;
                 int inset = dip(14), gap = dip(8);
-                bool narrow = w < dip(1010);
-                bool wrappedSetup = w < dip(900);
-                _pnlTop.Height = dip(narrow ? 84 : 54);
-                _pnlSetupBar.Height = dip(wrappedSetup ? 76 : 44);
+                bool narrow = w < dip(1100);
+                bool wrappedSetup = w < dip(970);
+                _pnlTop.Height = dip(narrow ? 94 : 62);
+                _pnlSetupBar.Height = dip(wrappedSetup ? 89 : 52);
+                _pnlFoot.Height = dip(38);
 
-                _segLang.Location = new Point(w - _segLang.Width - inset, dip(14));
-                int statusY = dip(narrow ? 51 : 15);
-                int statusRight = narrow ? w - inset : _segLang.Left - gap;
+                _segLang.SetBounds(w - inset - dip(86), dip(15), dip(86), dip(30));
+                _cbTheme.SetBounds(_segLang.Left - gap - dip(106), dip(15), dip(106), dip(29));
+                int statusY = dip(narrow ? 59 : 17);
+                int statusRight = narrow ? w - inset : _cbTheme.Left - gap;
+                _pillWhpx.Size = _pillEngine.Size = _pillTools.Size = new Size(dip(130), dip(28));
                 _pillTools.Location = new Point(statusRight - _pillTools.Width, statusY);
                 _pillEngine.Location = new Point(_pillTools.Left - gap - _pillEngine.Width, statusY);
                 _pillWhpx.Location = new Point(_pillEngine.Left - gap - _pillWhpx.Width, statusY);
                 _lblAppSub.AutoSize = false;
                 _lblAppSub.AutoEllipsis = true;
-                _lblAppSub.Size = new Size(Math.Max(1, (narrow ? _segLang.Left : _pillWhpx.Left) - _lblAppSub.Left - gap), dip(18));
+                _lblAppTitle.Location = new Point(dip(58), dip(8));
+                _lblAppSub.SetBounds(dip(58), dip(34),
+                    Math.Max(1, (narrow ? _cbTheme.Left : _pillWhpx.Left) - dip(66)), dip(23));
 
-                _lblSetupBarTitle.Visible = !wrappedSetup;
                 var setupButtons = new[] { _btnStep1Whpx, _btnStep2Engine, _btnStep3Create, _btnStep4Tools, _btnStepDoctor };
-                int setupX = wrappedSetup ? inset : dip(148);
+                int setupX = inset;
                 for (int i = 0; i < setupButtons.Length; i++)
                 {
                     bool secondRow = wrappedSetup && i >= 3;
                     int count = wrappedSetup ? (secondRow ? 2 : 3) : 5;
                     int index = secondRow ? i - 3 : i;
                     int width = (w - setupX - inset - (count - 1) * gap) / count;
-                    setupButtons[i].SetBounds(setupX + index * (width + gap), dip(secondRow ? 40 : 8), width, dip(28));
+                    setupButtons[i].SetBounds(setupX + index * (width + gap), dip(secondRow ? 49 : 10), width, dip(33));
                 }
 
-                _btnCredits.Location = new Point(w - _btnCredits.Width - inset, dip(5));
+                _btnCredits.SetBounds(w - inset - dip(136), dip(5), dip(136), dip(27));
                 _lblFooterCredits.AutoEllipsis = true;
-                _lblFooterCredits.Width = Math.Max(1, _btnCredits.Left - _lblFooterCredits.Left - gap);
+                _lblFooterCredits.SetBounds(inset, dip(6), Math.Max(1, _btnCredits.Left - inset - gap), dip(25));
 
                 int usableW = w - SystemInformation.VerticalScrollBarWidth - inset * 2;
-                int leftW = narrow ? usableW : Math.Min(dip(580), dip(540) + (w - dip(1010)) / 4);
-                int contentH = _cardTune.Height + _pageAdvanced.Top;
+                int leftW = narrow ? usableW : Math.Min(dip(650), Math.Max(dip(540), (usableW - gap) / 2));
+                int pageTop = dip(41);
+                int pageH = _segView.SelectedIndex == 1 ? _cardTune.Height : _btnSaveProfile.Bottom;
+                int contentH = pageTop + pageH;
                 int height = narrow ? contentH : Math.Max(contentH, _pnlBody.Height - dip(16));
                 var offset = _pnlBody.AutoScrollPosition;
                 _pnlLeft.SetBounds(inset + offset.X, dip(8) + offset.Y, leftW, height);
                 _segView.Width = leftW;
-                _pageOverview.Size = new Size(leftW, height - _pageOverview.Top);
-                _pageAdvanced.Size = new Size(leftW, height - _pageAdvanced.Top);
+                _pageOverview.SetBounds(0, pageTop, leftW, height - pageTop);
+                _pageAdvanced.SetBounds(0, pageTop, leftW, height - pageTop);
                 _cardInfo.Width = _cardCfg.Width = _cardTune.Width = leftW;
+                _lblFullScreen.Width = Math.Max(1, _btnSyncCpuName.Left - _lblFullScreen.Left - gap);
+                _lblPinPCores.Width = Math.Max(1, _btnPinNow.Left - _lblPinPCores.Left - gap);
+                foreach (Label label in new[] { _lblCpuMeta, _lblRamMeta, _lblRealCpuName, _lblRealSmbiosRam, _lblPcMouse, _lblNoUpdate })
+                {
+                    label.AutoEllipsis = true;
+                    label.Width = Math.Max(1, leftW - label.Left - inset);
+                }
+                _stpDisk.Left = leftW - _stpDisk.Width - inset;
+                _cbRes.Width = Math.Max(1, _stpDisk.Left - _cbRes.Left - gap);
 
                 LayoutActionRow(new[] { _btnStart, _btnPause, _btnStop }, leftW, gap, 2);
                 LayoutActionRow(new[] { _btnShareDir, _btnToolsStatus, _btnSaveProfile }, leftW, gap, 1);
@@ -1298,19 +1428,22 @@ namespace MacVMStudio
                 int rightX = narrow ? inset : inset + leftW + dip(12);
                 int rightY = narrow ? dip(20) + contentH : dip(8);
                 int rightW = narrow ? usableW : w - SystemInformation.VerticalScrollBarWidth - rightX - inset;
-                int rightH = narrow ? dip(340) : height;
+                int rightH = narrow ? dip(365) : height;
                 _cardRight.SetBounds(rightX + offset.X, rightY + offset.Y, rightW, rightH);
-                _btnClearLog.Location = new Point(rightW - _btnClearLog.Width - dip(12), dip(9));
-                _btnCopyLog.Location = new Point(_btnClearLog.Left - _btnCopyLog.Width - dip(6), dip(9));
-                _lblDropBadge.Width = rightW - inset * 2;
+                _btnClearLog.SetBounds(rightW - inset - dip(70), dip(40), dip(70), dip(27));
+                _btnCopyLog.SetBounds(_btnClearLog.Left - dip(92), dip(40), dip(84), dip(27));
+                _lblConsoleHeader.AutoSize = false;
+                _lblConsoleHeader.AutoEllipsis = true;
+                _lblConsoleHeader.SetBounds(inset, dip(12), rightW - 2 * inset, dip(25));
+                _lblDropBadge.SetBounds(inset, dip(42), Math.Max(1, _btnCopyLog.Left - inset - gap), dip(24));
                 _lblDropBadge.AutoEllipsis = true;
-                int panelW = rightW - dip(24);
-                _pnlProgress.SetBounds(dip(12), dip(56), panelW, dip(48));
-                int stageW = (panelW - dip(24)) * 3 / 5;
-                _lblProgStage.SetBounds(dip(10), dip(6), stageW, dip(18));
-                _lblProgMetrics.SetBounds(dip(14) + stageW, dip(6), panelW - stageW - dip(24), dip(18));
-                _progBar.SetBounds(dip(10), dip(29), panelW - dip(20), dip(10));
-                _consoleWrap.SetBounds(dip(12), dip(110), panelW, rightH - dip(122));
+                int panelW = rightW - inset * 2;
+                _pnlProgress.SetBounds(inset, dip(75), panelW, dip(56));
+                int stageW = (panelW - dip(28)) * 3 / 5;
+                _lblProgStage.SetBounds(dip(10), dip(6), stageW, dip(25));
+                _lblProgMetrics.SetBounds(dip(14) + stageW, dip(6), panelW - stageW - dip(24), dip(25));
+                _progBar.SetBounds(dip(10), dip(36), panelW - dip(20), dip(9));
+                _consoleWrap.SetBounds(inset, dip(140), panelW, rightH - dip(152));
                 _rtbLog.SetBounds(gap, gap, _consoleWrap.Width - 2 * gap, _consoleWrap.Height - 2 * gap);
                 _pnlBody.AutoScrollMinSize = new Size(0, rightY + rightH + dip(8));
             }
@@ -1335,7 +1468,7 @@ namespace MacVMStudio
         private void BuildOverviewPage()
         {
             // ---- Card 1: Host & VM Hardware Profile (Compact, No Waste) ----
-            _cardInfo = new MacCard { Location = new Point(0, 0), Size = new Size(540, 168) };
+            _cardInfo = new MacCard { Location = new Point(0, 0), Size = new Size(540, 200) };
             _lblInfoHeader = new Label
             {
                 Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
@@ -1362,7 +1495,7 @@ namespace MacVMStudio
             _cardInfo.Controls.Add(_lblInfoHeader);
             _cardInfo.Controls.Add(_btnFullSpecs);
 
-            int iy = 36;
+            int iy = 42;
             AddSpecRow(_cardInfo, ref iy, out _lblHostKey, out _lblHostVal, MacTheme.TextPrimary);
             AddSpecRow(_cardInfo, ref iy, out _lblCpuKey, out _lblCpuVal, MacTheme.Blue);
             AddSpecRow(_cardInfo, ref iy, out _lblRamKey, out _lblRamVal, MacTheme.Green);
@@ -1371,7 +1504,7 @@ namespace MacVMStudio
             _pageOverview.Controls.Add(_cardInfo);
 
             // ---- Card 2: Streamlined Optimal Controls ----
-            _cardCfg = new MacCard { Location = new Point(0, 176), Size = new Size(540, 168) };
+            _cardCfg = new MacCard { Location = new Point(0, 212), Size = new Size(540, 174) };
             _lblQuickHeader = new Label
             {
                 Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
@@ -1418,7 +1551,7 @@ namespace MacVMStudio
                     _tglPinPCores.Checked = false;
                 RefreshVmInfoCard();
             };
-            _lblCpuMeta = new Label { Location = new Point(300, cy + 4), Size = new Size(228, 20), ForeColor = MacTheme.TextSecondary, Font = new Font("Segoe UI", 8.25f), UseMnemonic = false };
+            _lblCpuMeta = new Label { Location = new Point(300, cy + 4), Size = new Size(228, 24), ForeColor = MacTheme.TextSecondary, Font = new Font("Segoe UI", 8.25f), UseMnemonic = false };
             _cardCfg.Controls.AddRange(new Control[] { _lblCpuRow, _stpCores, _lblCpuMeta });
             cy += 38;
             AddDivider(_cardCfg, cy - 5);
@@ -1433,7 +1566,7 @@ namespace MacVMStudio
                 UpdatePresetButtonsVisual();
                 RefreshVmInfoCard();
             };
-            _lblRamMeta = new Label { Location = new Point(300, cy + 4), Size = new Size(228, 20), ForeColor = MacTheme.TextSecondary, Font = new Font("Segoe UI", 8.25f), UseMnemonic = false };
+            _lblRamMeta = new Label { Location = new Point(300, cy + 4), Size = new Size(228, 24), ForeColor = MacTheme.TextSecondary, Font = new Font("Segoe UI", 8.25f), UseMnemonic = false };
             _cardCfg.Controls.AddRange(new Control[] { _lblRamRow, _stpRam, _lblRamMeta });
             cy += 38;
             AddDivider(_cardCfg, cy - 5);
@@ -1447,13 +1580,13 @@ namespace MacVMStudio
                 RefreshVmInfoCard();
                 SaveConfig();
             };
-            _lblFullScreen = new Label { Location = new Point(218, cy + 4), Size = new Size(148, 20), ForeColor = MacTheme.TextPrimary, Font = new Font("Segoe UI", 8.5f), UseMnemonic = false };
+            _lblFullScreen = new Label { Location = new Point(218, cy + 4), Size = new Size(148, 24), ForeColor = MacTheme.TextPrimary, Font = new Font("Segoe UI", 8.5f), UseMnemonic = false };
             _btnSyncCpuName = new MacButton
             {
                 Location = new Point(372, cy),
                 Size = new Size(154, 26),
                 Radius = 7,
-                FillColor = Color.FromArgb(40, 56, 76),
+                FillColor = MacTheme.Input,
                 BorderColor = MacTheme.Blue,
                 Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
@@ -1464,22 +1597,22 @@ namespace MacVMStudio
             _pageOverview.Controls.Add(_cardCfg);
 
             // ---- Primary Action Strip (Start / Pause-Freeze / Stop + Tools) ----
-            _btnStart = new MacButton { Location = new Point(0, 354), Size = new Size(248, 42), Radius = 10, FillColor = MacTheme.Green, ForeColor = Color.FromArgb(14, 26, 18), Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold) };
+            _btnStart = new MacButton { Location = new Point(0, 398), Size = new Size(248, 42), Radius = 10, FillColor = MacTheme.Green, ForeColor = Color.FromArgb(14, 26, 18), Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold) };
             _btnStart.Click += (s, e) => StartVm();
 
-            _btnPause = new MacButton { Location = new Point(256, 354), Size = new Size(138, 42), Radius = 10, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder, Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold) };
+            _btnPause = new MacButton { Location = new Point(256, 398), Size = new Size(138, 42), Radius = 10, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder, Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold) };
             _btnPause.Click += (s, e) => TogglePauseVm();
 
-            _btnStop = new MacButton { Location = new Point(402, 354), Size = new Size(138, 42), Radius = 10, FillColor = MacTheme.Red, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold) };
+            _btnStop = new MacButton { Location = new Point(402, 398), Size = new Size(138, 42), Radius = 10, FillColor = MacTheme.Red, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold) };
             _btnStop.Click += (s, e) => StopVm();
 
-            _btnShareDir = new MacButton { Location = new Point(0, 404), Size = new Size(184, 34), Radius = 8, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
+            _btnShareDir = new MacButton { Location = new Point(0, 451), Size = new Size(184, 34), Radius = 8, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
             _btnShareDir.Click += (s, e) => OpenShareFolder();
 
-            _btnToolsStatus = new MacButton { Location = new Point(192, 404), Size = new Size(174, 34), Radius = 8, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
+            _btnToolsStatus = new MacButton { Location = new Point(192, 451), Size = new Size(174, 34), Radius = 8, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
             _btnToolsStatus.Click += (s, e) => ShowToolsStatus();
 
-            _btnSaveProfile = new MacButton { Location = new Point(374, 404), Size = new Size(166, 34), Radius = 8, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
+            _btnSaveProfile = new MacButton { Location = new Point(374, 451), Size = new Size(166, 34), Radius = 8, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
             _btnSaveProfile.Click += (s, e) =>
             {
                 if (!ValidateResolution()) return;
@@ -1506,7 +1639,7 @@ namespace MacVMStudio
             _cbMacOS = MakeCombo(172, ty, 352, MacOsNames, MacOsIndex(_cfg.MacOS));
             _cbMacOS.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _cardTune.Controls.AddRange(new Control[] { _lblMacOsRow, _cbMacOS });
-            ty += 34;
+            ty += 38;
             AddDivider(_cardTune, ty - 4);
 
             // Row 2: macOS Install Source Mode
@@ -1526,7 +1659,7 @@ namespace MacVMStudio
                 UpdateLocalSourceControls();
             };
             _cardTune.Controls.AddRange(new Control[] { _lblSourceRow, _cbInstallSource });
-            ty += 34;
+            ty += 38;
             AddDivider(_cardTune, ty - 4);
 
             // Row 3: Pre-downloaded File Path + Browse
@@ -1541,7 +1674,7 @@ namespace MacVMStudio
             _btnBrowseImage = new MacButton { Location = new Point(432, ty), Size = new Size(92, 25), Radius = 6, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder, Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _btnBrowseImage.Click += (s, e) => BrowseLocalImageIntoAdvanced();
             _cardTune.Controls.AddRange(new Control[] { _lblLocalPathRow, _txtLocalImage, _btnBrowseImage });
-            ty += 34;
+            ty += 38;
             AddDivider(_cardTune, ty - 4);
 
             // Row 4: Vulkan GPU
@@ -1552,7 +1685,7 @@ namespace MacVMStudio
             _cbGpu.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _cbGpu.SelectedIndexChanged += (s, e) => RefreshVmInfoCard();
             _cardTune.Controls.AddRange(new Control[] { _lblGpuRow, _cbGpu });
-            ty += 34;
+            ty += 38;
             AddDivider(_cardTune, ty - 4);
 
             // Row 5: Window Resolution & Disk Size
@@ -1569,7 +1702,7 @@ namespace MacVMStudio
             _displayTips = new ToolTip();
             _stpDisk = new MacStepper { Location = new Point(376, ty), Size = new Size(148, 26), Minimum = 64, Maximum = 2048, Value = _cfg.DiskGB, Increment = 32, Suffix = "GB NVMe" };
             _cardTune.Controls.AddRange(new Control[] { _lblResDiskRow, _cbRes, _stpDisk });
-            ty += 34;
+            ty += 38;
             AddDivider(_cardTune, ty - 4);
 
             // Row 6: OpenCore boot-args
@@ -1582,38 +1715,38 @@ namespace MacVMStudio
 
             // Toggle 1: Real CPU Name in About This Mac (RestrictEvents.kext + revcpu=1)
             _tglRealCpuName = new MacToggleSwitch { Location = new Point(14, ty + 3), Checked = _cfg.PassRealCpuName };
-            _lblRealCpuName = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 20), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
+            _lblRealCpuName = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 24), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
             _cardTune.Controls.AddRange(new Control[] { _tglRealCpuName, _lblRealCpuName });
-            ty += 34;
+            ty += 38;
 
             // Toggle 2: Real SMBIOS Type 17 RAM Speed/DDR
             _tglRealSmbiosRam = new MacToggleSwitch { Location = new Point(14, ty + 3), Checked = _cfg.PassRealSmbiosRam };
-            _lblRealSmbiosRam = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 20), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
+            _lblRealSmbiosRam = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 24), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
             _cardTune.Controls.AddRange(new Control[] { _tglRealSmbiosRam, _lblRealSmbiosRam });
-            ty += 34;
+            ty += 38;
 
             // Toggle 3: P-Core Pinning
             _tglPinPCores = new MacToggleSwitch { Location = new Point(14, ty + 3), Checked = _cfg.PinPCores };
-            _lblPinPCores = new Label { Location = new Point(62, ty + 4), Size = new Size(350, 20), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
+            _lblPinPCores = new Label { Location = new Point(62, ty + 4), Size = new Size(350, 24), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
             _btnPinNow = new MacButton { Location = new Point(420, ty), Size = new Size(104, 26), Radius = 6, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder, Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _btnPinNow.Click += (s, e) => ApplyPCorePinning();
             _cardTune.Controls.AddRange(new Control[] { _tglPinPCores, _lblPinPCores, _btnPinNow });
-            ty += 34;
+            ty += 38;
 
             // Toggle 4: PC Mouse Scroll & Linear Acceleration (Photoshop / C4D / Blender)
             _tglPcMouse = new MacToggleSwitch { Location = new Point(14, ty + 3), Checked = _cfg.PcMouseMode };
             _tglPcMouse.CheckedChanged += (s, e) => { _cfg.PcMouseMode = _tglPcMouse.Checked; SaveConfig(); };
-            _lblPcMouse = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 20), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
+            _lblPcMouse = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 24), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
             _cardTune.Controls.AddRange(new Control[] { _tglPcMouse, _lblPcMouse });
-            ty += 34;
+            ty += 38;
 
             // Toggle 5: Block Automatic macOS Major Software Updates (Protect vGPU Kext)
             _tglNoUpdate = new MacToggleSwitch { Location = new Point(14, ty + 3), Checked = _cfg.BlockAutoUpdate };
             _tglNoUpdate.CheckedChanged += (s, e) => { _cfg.BlockAutoUpdate = _tglNoUpdate.Checked; SaveConfig(); };
-            _lblNoUpdate = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 20), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
+            _lblNoUpdate = new Label { Location = new Point(62, ty + 4), Size = new Size(462, 24), ForeColor = MacTheme.TextPrimary, UseMnemonic = false, AutoEllipsis = true };
             _cardTune.Controls.AddRange(new Control[] { _tglNoUpdate, _lblNoUpdate });
 
-            ty += 34;
+            ty += 38;
             AddDivider(_cardTune, ty - 4);
             _lblGraphics = MakeRowLabel(14, ty + 4, 152);
             _cbGraphics = MakeCombo(172, ty, 254, GraphicsChoices(), _cfg.UseBasicGraphics ? 1 : 0);
@@ -1622,21 +1755,35 @@ namespace MacVMStudio
                 Radius = 6, BorderColor = MacTheme.NeutralBorder, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _btnApplyGraphics.Click += (sender, args) => ApplyGraphicsMode();
             _cardTune.Controls.AddRange(new Control[] { _lblGraphics, _cbGraphics, _btnApplyGraphics });
-            ty += 34;
+            ty += 38;
             _tglGrabKeyboard = new MacToggleSwitch { Location = new Point(14, ty + 3), Checked = _cfg.GrabKeyboard };
             _lblGrabKeyboard = MakeRowLabel(62, ty + 4, 462);
             _lblGrabKeyboard.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _cardTune.Controls.AddRange(new Control[] { _tglGrabKeyboard, _lblGrabKeyboard });
+            ty += 37;
+            AddDivider(_cardTune, ty - 4);
+            _lblQemu = MakeRowLabel(14, ty, 510);
+            _txtQemu = MakeTextBox(14, ty + 24, 510, SelectedQemuPath());
+            _txtQemu.ReadOnly = true;
+            _txtQemu.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _btnBrowseQemu = new MacButton { Location = new Point(14, ty + 58), Size = new Size(126, 28) };
+            _btnRevealQemu = new MacButton { Location = new Point(148, ty + 58), Size = new Size(156, 28) };
+            _btnDefaultQemu = new MacButton { Location = new Point(312, ty + 58), Size = new Size(148, 28) };
+            _btnBrowseQemu.Click += (s, e) => BrowseQemu();
+            _btnRevealQemu.Click += (s, e) => RevealQemu();
+            _btnDefaultQemu.Click += (s, e) => SetQemuPath("");
+            _cardTune.Controls.AddRange(new Control[] { _lblQemu, _txtQemu, _btnBrowseQemu, _btnRevealQemu, _btnDefaultQemu });
+            _cardTune.Height = ty + 102;
             _pageAdvanced.Controls.Add(_cardTune);
         }
 
         private void AddSpecRow(Control parent, ref int y, out Label keyLbl, out Label valLbl, Color valColor, bool divider = true)
         {
-            keyLbl = new Label { Location = new Point(14, y), Size = new Size(82, 19), ForeColor = MacTheme.TextMuted, Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold), UseMnemonic = false, AutoEllipsis = true };
-            valLbl = new Label { Location = new Point(100, y), Size = new Size(426, 19), ForeColor = valColor, Font = new Font("Segoe UI", 8.5f), UseMnemonic = false, AutoEllipsis = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            keyLbl = new Label { Location = new Point(14, y), Size = new Size(88, 24), ForeColor = MacTheme.TextMuted, Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold), UseMnemonic = false, AutoEllipsis = true };
+            valLbl = new Label { Location = new Point(112, y), Size = new Size(414, 24), ForeColor = valColor, Font = new Font("Segoe UI", 8.5f), UseMnemonic = false, AutoEllipsis = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             parent.Controls.Add(keyLbl);
             parent.Controls.Add(valLbl);
-            y += 25;
+            y += 29;
             if (divider) AddDivider(parent, y - 3);
         }
 
@@ -1647,7 +1794,7 @@ namespace MacVMStudio
 
         private Label MakeRowLabel(int x, int y, int w)
         {
-            return new Label { Location = new Point(x, y), Size = new Size(w, 20), ForeColor = MacTheme.TextPrimary, Font = new Font("Segoe UI", 8.75f), UseMnemonic = false };
+            return new Label { Location = new Point(x, y), Size = new Size(w, 24), AutoEllipsis = true, ForeColor = MacTheme.TextPrimary, Font = new Font("Segoe UI", 8.75f), UseMnemonic = false };
         }
 
         private ComboBox MakeCombo(int x, int y, int w, string[] items, int idx)
@@ -1663,7 +1810,7 @@ namespace MacVMStudio
                 FlatStyle = FlatStyle.Standard,
                 Font = new Font("Segoe UI", 8.5f)
             };
-            Action updateItemHeight = () => cb.ItemHeight = TextRenderer.MeasureText("Égj", cb.Font).Height + 4;
+            Action updateItemHeight = () => cb.ItemHeight = TextRenderer.MeasureText("Égj", cb.Font).Height + 6;
             updateItemHeight();
             cb.FontChanged += (sender, args) => updateItemHeight();
             cb.HandleCreated += (sender, args) => updateItemHeight();
@@ -1713,11 +1860,11 @@ namespace MacVMStudio
             bool recOn = (_cfg.ActivePreset == "rec");
             bool maxOn = (_cfg.ActivePreset == "max");
 
-            _btnPresetRec.FillColor = recOn ? MacTheme.Blue : Color.FromArgb(40, 40, 48);
+            _btnPresetRec.FillColor = recOn ? MacTheme.Blue : MacTheme.NeutralBtn;
             _btnPresetRec.BorderColor = recOn ? Color.FromArgb(110, 185, 255) : MacTheme.CardBorder;
             _btnPresetRec.ForeColor = recOn ? Color.White : MacTheme.TextSecondary;
 
-            _btnPresetMax.FillColor = maxOn ? MacTheme.Indigo : Color.FromArgb(40, 40, 48);
+            _btnPresetMax.FillColor = maxOn ? MacTheme.Indigo : MacTheme.NeutralBtn;
             _btnPresetMax.BorderColor = maxOn ? Color.FromArgb(165, 160, 255) : MacTheme.CardBorder;
             _btnPresetMax.ForeColor = maxOn ? Color.White : MacTheme.TextSecondary;
 
@@ -1728,16 +1875,31 @@ namespace MacVMStudio
         // ===== LANGUAGE ENGINE (VN / EN) =====
         private void ApplyLanguage()
         {
-            Text = "MacNest VM 1.0";
+            Text = "MacNest VM 1.1";
+            _updatingTheme = true;
+            try
+            {
+                _cbTheme.Items.Clear();
+                _cbTheme.Items.AddRange(IsEn ? new[] { "System", "Light", "Dark" } : new[] { "Tự động", "Sáng", "Tối" });
+                _cbTheme.SelectedIndex = Array.IndexOf(ThemeModes, _cfg.Theme);
+                _cbTheme.AccessibleName = Tr("Giao diện màu", "Color theme");
+            }
+            finally { _updatingTheme = false; }
+            _lblQemu.Text = Tr("Đường dẫn QEMU", "QEMU executable path");
+            _btnBrowseQemu.Text = Tr("Chọn QEMU", "Choose QEMU");
+            _btnRevealQemu.Text = Tr("Mở thư mục", "Show in folder");
+            _btnDefaultQemu.Text = Tr("Dùng mặc định", "Use default");
+            UpdateQemuPath();
             _lblAppSub.Text = Tr("macOS trên Windows · WHPX và Reims",
                                  "macOS on Windows · WHPX and Reims");
 
             // Top Horizontal Setup Bar (#3)
-            _lblSetupBarTitle.Text = Tr("CÀI ĐẶT NHANH:", "QUICK SETUP:");
-            _segView.Items = new[] { Tr("Bảng điều khiển (Đơn giản)", "Dashboard (Simple)"), Tr("Tinh chỉnh Nâng cao", "Advanced Tuning") };
+            _segLang.Items = new[] { "VI", "EN" };
+            _segLang.AccessibleName = Tr("Ngôn ngữ", "Language");
+            _segView.Items = new[] { Tr("Tổng quan", "Overview"), Tr("Cài đặt", "Settings") };
 
             // Overview Info Card
-            _lblInfoHeader.Text = Tr("Cấu hình phần cứng máy thật & Máy ảo", "Host Hardware & VM Profile");
+            _lblInfoHeader.Text = Tr("Phần cứng & Máy ảo", "Hardware & VM");
             _btnFullSpecs.Text = Tr("Chi tiết", "Full Specs");
             _lblHostKey.Text = Tr("MÁY CHỦ", "HOST PC");
             _lblCpuKey.Text = "CPU";
@@ -1747,19 +1909,19 @@ namespace MacVMStudio
 
             // Quick Config Card
             _lblQuickHeader.Text = Tr("Hiệu năng & màn hình", "Performance & display");
-            _btnPresetRec.Text = Tr("✦ Tối ưu", "✦ Optimal");
-            _btnPresetMax.Text = Tr("⚡ Max Cấu Hình", "⚡ Max Specs");
-            _lblCpuRow.Text = Tr("Số luồng CPU (vCPU)", "VM CPU Threads");
+            _btnPresetRec.Text = Tr("Tối ưu", "Optimal");
+            _btnPresetMax.Text = Tr("Tối đa", "Maximum");
+            _lblCpuRow.Text = Tr("Luồng CPU (vCPU)", "VM CPU Threads");
             _lblRamRow.Text = Tr("Dung lượng RAM", "VM Memory (RAM)");
-            _lblOptRow.Text = Tr("Hiển thị & Tên CPU", "Display & CPU Name");
+            _lblOptRow.Text = Tr("Hiển thị", "Display");
             _lblFullScreen.Text = Tr("Toàn màn hình", "Full screen");
-            _btnSyncCpuName.Text = Tr("⚡ Nạp tên CPU thật", "⚡ Inject Real CPU");
+            _btnSyncCpuName.Text = Tr("Nạp tên CPU", "Set CPU name");
 
             // Primary Buttons
             _btnStart.Text = Tr("▶  Khởi động macOS", "▶  Start macOS");
             _btnPause.Text = _vmPaused ? Tr("Tiếp tục", "Resume") : Tr("Tạm dừng", "Pause");
             _btnStop.Text = Tr("■  Dừng VM", "■  Stop VM");
-            _btnShareDir.Text = Tr("Thư mục chung (Share)", "Shared Folder");
+            _btnShareDir.Text = Tr("Thư mục chung", "Shared Folder");
             _btnToolsStatus.Text = Tr("Trạng thái Tools", "Tools Status");
             _btnSaveProfile.Text = Tr("Lưu cấu hình", "Save Profile");
 
@@ -1815,20 +1977,52 @@ namespace MacVMStudio
             _lblNoUpdate.Text = Tr("Chặn tự động tải bản cập nhật macOS lớn (Bảo vệ driver kext vGPU)", "Block automatic major macOS updates (Protect vGPU kext compatibility)");
 
             // Console & Footer
-            _lblConsoleHeader.Text = Tr("Nhật ký hoạt động & Tiến trình (Live Monitor)", "Activity, Progress & Live Console");
+            _lblConsoleHeader.Text = Tr("Nhật ký & tiến trình", "Activity & progress");
             _btnCopyLog.Text = Tr("Sao chép", "Copy");
             _btnClearLog.Text = Tr("Xóa", "Clear");
-            _lblDropBadge.Text = Tr("Copy/Paste File 2 chiều (Ctrl+C ↔ Cmd+V)  ·  WebDAV: http://10.0.2.2:18765  ↔  C:\\MacVM-Share",
-                                    "2-Way File Copy/Paste (Ctrl+C ↔ Cmd+V)  ·  WebDAV: http://10.0.2.2:18765  ↔  C:\\MacVM-Share");
-            _lblFooterCredits.Text = Tr(
-                "MacNest VM · Dựa trên MacVMStudio by HauTranVN · Cảm ơn steelbrain (reims-vgpu, metal2vulkan), QEMU Project & Acidanthera (OpenCore)",
-                "MacNest VM · Based on MacVMStudio by HauTranVN · Thanks to steelbrain (reims-vgpu, metal2vulkan), QEMU Project & Acidanthera (OpenCore)");
-            _btnCredits.Text = Tr("♥ Nguồn & Tác giả", "♥ Credits & About");
+            _lblDropBadge.Text = Tr("Chia sẻ qua WebDAV", "WebDAV sharing");
+            _lblFooterCredits.Text = "Author: WildAsian";
+            _btnCredits.Text = Tr("Về ứng dụng", "About");
 
             RefreshStatusPills();
             RefreshVmInfoCard();
             RefreshProgressStripIdle();
             RebuildConsoleLog();
+            LayoutResponsive();
+        }
+
+        private void ApplyTheme()
+        {
+            bool light = MacTheme.ResolveLight(_cfg.Theme);
+            if (light == MacTheme.Light) return;
+            MacTheme.Light = light;
+            RecolorControls(this);
+            MacTheme.ApplyDarkTitleBar(Handle);
+            RefreshStatusPills();
+            UpdatePresetButtonsVisual();
+            RebuildConsoleLog();
+            Invalidate(true);
+        }
+
+        private static void RecolorControls(Control root)
+        {
+            var card = root as MacCard;
+            if (card != null)
+            {
+                card.FillColor = MacTheme.Recolor(card.FillColor);
+                card.BorderColor = MacTheme.Recolor(card.BorderColor);
+            }
+            var button = root as MacButton;
+            if (button != null)
+            {
+                button.FillColor = MacTheme.Recolor(button.FillColor);
+                button.BorderColor = MacTheme.Recolor(button.BorderColor);
+            }
+            var segment = root as MacSegmentedControl;
+            if (segment != null) segment.ActiveFill = MacTheme.Recolor(segment.ActiveFill);
+            root.BackColor = MacTheme.Recolor(root.BackColor);
+            root.ForeColor = MacTheme.Recolor(root.ForeColor);
+            foreach (Control child in root.Controls) RecolorControls(child);
         }
 
         private static string SourceCodeFromIndex(int idx)
@@ -1924,37 +2118,37 @@ namespace MacVMStudio
             {
                 _pillWhpx.Text = Tr("WHPX: Đã bật", "WHPX: Ready");
                 _pillWhpx.DotColor = MacTheme.Green;
-                _btnStep1Whpx.Text = Tr("✓ 1. WHPX Đã bật", "✓ 1. WHPX Enabled");
+                _btnStep1Whpx.Text = Tr("1. WHPX đã bật", "1. WHPX enabled");
                 _btnStep1Whpx.BorderColor = Color.FromArgb(60, 140, 80);
             }
             else
             {
                 _pillWhpx.Text = Tr("WHPX: Chưa bật", "WHPX: Off");
                 _pillWhpx.DotColor = MacTheme.Red;
-                _btnStep1Whpx.Text = Tr("1. Bật WHPX (Admin)", "1. Enable WHPX");
+                _btnStep1Whpx.Text = Tr("1. Bật WHPX", "1. Enable WHPX");
                 _btnStep1Whpx.BorderColor = MacTheme.Red;
             }
 
-            if (_hasReims)
+            if (_hasReims && IsQemuInstall(SelectedQemuPath()))
             {
                 _pillEngine.Text = Tr("Reims: Đã cài", "Reims: Installed");
                 _pillEngine.DotColor = MacTheme.Green;
-                _btnStep2Engine.Text = Tr("✓ 2. Engine Đã cài", "✓ 2. Engine Ready");
+                _btnStep2Engine.Text = Tr("2. QEMU đã cài", "2. QEMU ready");
                 _btnStep2Engine.BorderColor = Color.FromArgb(60, 140, 80);
             }
             else
             {
                 _pillEngine.Text = Tr("Reims: Chưa cài", "Reims: Missing");
                 _pillEngine.DotColor = MacTheme.Amber;
-                _btnStep2Engine.Text = Tr("2. Cài Reims Engine", "2. Install Engine");
+                _btnStep2Engine.Text = Tr("2. Cài engine", "2. Install engine");
                 _btnStep2Engine.BorderColor = MacTheme.Amber;
             }
 
             string vmDisk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\share\reims-ctl\vms\" + _cfg.VmName + @"\disk.qcow2");
             bool hasVm = File.Exists(vmDisk);
             _btnStep3Create.Text = hasVm
-                ? Tr("✓ 3. Đã có VM (Tạo mới)", "✓ 3. VM Ready (New)")
-                : Tr("3. Tạo VM & Tải macOS", "3. Create VM & macOS");
+                ? Tr("3. Tạo VM mới", "3. New VM")
+                : Tr("3. Tạo VM", "3. Create VM");
             _btnStep3Create.FillColor = hasVm ? MacTheme.NeutralBtn : MacTheme.Blue;
             _btnStep3Create.BorderColor = hasVm ? Color.FromArgb(60, 140, 80) : Color.Transparent;
 
@@ -1965,14 +2159,14 @@ namespace MacVMStudio
             {
                 _pillTools.Text = Tr("Tools: Đã kết nối", "Tools: Connected");
                 _pillTools.DotColor = MacTheme.Green;
-                _btnStep4Tools.Text = Tr("✓ 4. Tools Đã nối", "✓ 4. Tools Active");
+                _btnStep4Tools.Text = Tr("4. Tools đã nối", "4. Tools active");
                 _btnStep4Tools.BorderColor = Color.FromArgb(60, 140, 80);
             }
             else if (vmRunning)
             {
                 _pillTools.Text = _vmPaused ? Tr("VM: Tạm dừng", "VM: Paused") : Tr("VM: Đang chạy", "VM: Running");
                 _pillTools.DotColor = _vmPaused ? MacTheme.Amber : MacTheme.Blue;
-                _btnStep4Tools.Text = Tr("4. Cài MacVM Tools", "4. Install Tools");
+                _btnStep4Tools.Text = Tr("4. MacVM Tools", "4. MacVM Tools");
                 _btnStep4Tools.BorderColor = MacTheme.Blue;
             }
             else
@@ -1980,11 +2174,11 @@ namespace MacVMStudio
                 _vmPaused = false;
                 _pillTools.Text = Tr("Tools: Đang chờ", "Tools: Standby");
                 _pillTools.DotColor = MacTheme.TextMuted;
-                _btnStep4Tools.Text = Tr("4. Cài MacVM Tools", "4. Install Tools");
+                _btnStep4Tools.Text = Tr("4. MacVM Tools", "4. MacVM Tools");
                 _btnStep4Tools.BorderColor = MacTheme.NeutralBorder;
             }
 
-            _btnStepDoctor.Text = Tr("🩺 Kiểm tra Doctor", "🩺 Run Doctor");
+            _btnStepDoctor.Text = Tr("Kiểm tra hệ thống", "System check");
             _pillWhpx.Invalidate();
             _pillEngine.Invalidate();
             _pillTools.Invalidate();
@@ -2018,6 +2212,7 @@ namespace MacVMStudio
 
         private void TickProgressAnimation()
         {
+            if (!SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) return;
             if (_progBar == null || IsDisposed) return;
             if (_progBar.Indeterminate || _progBar.PulseActive)
             {
@@ -2068,8 +2263,8 @@ namespace MacVMStudio
                          "Ready · Installer attached — click ▶ Start to install")
                     : Tr("Sẵn sàng · Máy ảo NVMe sẵn sàng — bấm ▶ Khởi động",
                          "Ready · NVMe VM ready — click ▶ Start macOS"))
-                : Tr("Sẵn sàng · Bấm '3. Tạo VM & Tải macOS' để tạo hoặc nhập file",
-                     "Ready · Click '3. Create VM & macOS' to download or import");
+                : Tr("Sẵn sàng · Bấm '3. Tạo VM' để tạo hoặc nhập file",
+                     "Ready · Click '3. Create VM' to download or import");
             long diskLen = 0;
             if (hasVm) { try { diskLen = new FileInfo(vmDisk).Length; } catch { } }
             _lblProgMetrics.ForeColor = MacTheme.TextMuted;
@@ -2379,9 +2574,9 @@ namespace MacVMStudio
             if (logMsg)
             {
                 AppendLog(
-                    string.Format("[✦ Tối ưu] Đã chọn cấu hình cân bằng tốt nhất: {0} vCPU (ghim P-Core), {1} GB RAM ({2} {3} MT/s), GPU {4}, chừa {5} GB RAM cho Windows hoạt động thoải mái.\n",
+                    string.Format("[Tối ưu] Đã chọn cấu hình cân bằng tốt nhất: {0} vCPU (ghim P-Core), {1} GB RAM ({2} {3} MT/s), GPU {4}, chừa {5} GB RAM cho Windows hoạt động thoải mái.\n",
                         _stpCores.Value, _stpRam.Value, _host.RamType, _host.RamMHz, _cbGpu.SelectedItem, _host.TotalRamGB - _stpRam.Value),
-                    string.Format("[✦ Optimal] Selected best balanced preset: {0} vCPU (P-Core pinned), {1} GB RAM ({2} {3} MT/s), GPU {4}, leaving {5} GB RAM for Windows.\n",
+                    string.Format("[Optimal] Selected best balanced preset: {0} vCPU (P-Core pinned), {1} GB RAM ({2} {3} MT/s), GPU {4}, leaving {5} GB RAM for Windows.\n",
                         _stpCores.Value, _stpRam.Value, _host.RamType, _host.RamMHz, _cbGpu.SelectedItem, _host.TotalRamGB - _stpRam.Value), MacTheme.Blue);
             }
         }
@@ -2438,14 +2633,14 @@ namespace MacVMStudio
             _rtbLog.SelectionLength = 0;
             if (entry.BigRed)
             {
-                _rtbLog.SelectionColor = Color.FromArgb(255, 75, 65);
+                _rtbLog.SelectionColor = MacTheme.Red;
                 _rtbLog.SelectionFont = _bigRedFont;
                 _rtbLog.AppendText("\n" + txt + "\n");
                 _rtbLog.SelectionFont = _rtbLog.Font;
             }
             else
             {
-                _rtbLog.SelectionColor = entry.Color;
+                _rtbLog.SelectionColor = MacTheme.Recolor(entry.Color);
                 _rtbLog.SelectionFont = _rtbLog.Font;
                 _rtbLog.AppendText(txt);
             }
@@ -2501,7 +2696,7 @@ namespace MacVMStudio
 
         private void AppendLog(string vi, string en, Color? color = null)
         {
-            PushLogEntry(new LogEntry { Vi = vi, En = en, Color = color ?? Color.FromArgb(222, 222, 228), BigRed = false });
+            PushLogEntry(new LogEntry { Vi = vi, En = en, Color = color ?? MacTheme.TextPrimary, BigRed = false });
         }
 
         private void AppendLog(string text, Color? color = null)
@@ -2822,8 +3017,8 @@ namespace MacVMStudio
                             AppendLog("Reims không thấy GPU Vulkan. Có thể chọn hiển thị cơ bản VMware SVGA.\n",
                                 "Reims found no Vulkan GPU. VMware SVGA basic display is available.\n", MacTheme.Amber);
 
-                        AppendLog("=== MacNest VM 1.0 ===\n",
-                                  "=== MacNest VM 1.0 ===\n", MacTheme.Blue);
+                        AppendLog("=== MacNest VM 1.1 ===\n",
+                                  "=== MacNest VM 1.1 ===\n", MacTheme.Blue);
                         AppendLog(host.Report(false), host.Report(true), MacTheme.Green);
 
                         if (_isFirstRun)
@@ -3085,6 +3280,8 @@ namespace MacVMStudio
             var lines = new[]
             {
                 "Lang=" + _cfg.Lang,
+                "Theme=" + _cfg.Theme,
+                "QemuPath=" + _cfg.QemuPath,
                 "Mode=" + _cfg.Mode,
                 "VmName=" + _cfg.VmName,
                 "MacOS=" + _cfg.MacOS,
@@ -3126,6 +3323,8 @@ namespace MacVMStudio
                 switch (k)
                 {
                     case "Lang": _cfg.Lang = v; break;
+                    case "Theme": if (ThemeModes.Contains(v)) _cfg.Theme = v; break;
+                    case "QemuPath": _cfg.QemuPath = v; break;
                     case "Mode": _cfg.Mode = v; break;
                     case "VmName": _cfg.VmName = v; break;
                     case "MacOS": _cfg.MacOS = v; break;
@@ -3202,6 +3401,8 @@ namespace MacVMStudio
                     psi.EnvironmentVariables["PATH"] = cargoBin + ";" + msysBin + ";" + Environment.GetEnvironmentVariable("PATH");
                     psi.EnvironmentVariables["HOME"] = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     psi.EnvironmentVariables["MACVM_LANG"] = IsEn ? "en" : "vi";
+                    if (string.Equals(fileName, _reimsCtl, StringComparison.OrdinalIgnoreCase))
+                        ConfigureReimsEngine(psi);
 
                     using (var p = new Process { StartInfo = psi })
                     {
@@ -3310,11 +3511,12 @@ namespace MacVMStudio
         private void InstallReimsEngine()
         {
             SaveConfig();
-            string qemuExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\share\reims-ctl\qemu\current\bin\qemu-system-x86_64.exe");
+            string qemuExe = SelectedQemuPath();
             if (File.Exists(_reimsCtl) && File.Exists(qemuExe))
             {
                 _hasReims = true;
                 RefreshStatusPills();
+                AppendLog("\nQEMU: " + qemuExe + "\n", MacTheme.Teal);
                 Task.Run(() =>
                 {
                     try
@@ -3342,9 +3544,9 @@ namespace MacVMStudio
                         {
                             AppendLog(
                                 "\n[✓ Engine Đã Sẵn Sàng] QEMU khớp SHA-256 của gói đã cài.\n" +
-                                "  ↳ Không cần cài MSYS2 hay tải lại từ GitHub. Bạn bấm tiếp nút '3. Tạo VM & Tải macOS'!\n",
+                                "  ↳ Không cần cài MSYS2 hay tải lại từ GitHub. Bạn bấm tiếp nút '3. Tạo VM'!\n",
                                 "\n[✓ Engine Ready] QEMU matches the installed package's SHA-256.\n" +
-                                "  ↳ No MSYS2 or GitHub rebuild needed. Proceed directly to '3. Create VM & macOS'!\n", MacTheme.Green);
+                                "  ↳ No MSYS2 or GitHub rebuild needed. Proceed directly to '3. Create VM'!\n", MacTheme.Green);
                         }
                         else
                         {
@@ -3394,8 +3596,8 @@ namespace MacVMStudio
             SaveConfig();
             if (!File.Exists(_reimsCtl))
             {
-                AppendLog("[Chưa cài Engine] Bấm nút '2. Cài Reims Engine' trên thanh ngang trên cùng trước.\n",
-                          "[Missing Engine] Click '2. Install Engine' on the top setup bar first.\n", MacTheme.Red);
+                AppendLog("[Chưa cài Engine] Bấm nút '2. Cài engine' trên thanh ngang trên cùng trước.\n",
+                          "[Missing Engine] Click '2. Install engine' on the top setup bar first.\n", MacTheme.Red);
                 return;
             }
             if (_taskRunning || _preparingStart || _startingVm)
@@ -3468,8 +3670,17 @@ namespace MacVMStudio
             using (var dlg = new Form())
             {
                 dlg.Text = Tr("Tạo Máy Ảo macOS — Chọn nguồn cài đặt", "Create macOS VM — Choose Install Source");
-                dlg.AutoScaleDimensions = new SizeF(96, 96);
-                dlg.AutoScaleMode = AutoScaleMode.Dpi;
+                dlg.AutoScaleMode = AutoScaleMode.None;
+                dlg.Load += delegate
+                {
+                    using (var graphics = dlg.CreateGraphics())
+                    {
+                        float dpiScale = graphics.DpiX / 96f;
+                        if (dpiScale > 1.01f) dlg.Scale(new SizeF(dpiScale, dpiScale));
+                    }
+                    Rectangle workArea = Screen.FromControl(dlg).WorkingArea;
+                    dlg.Size = new Size(Math.Min(dlg.Width, workArea.Width), Math.Min(dlg.Height, workArea.Height));
+                };
                 dlg.AutoScroll = true;
                 dlg.ClientSize = new Size(628, 580);
                 dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -3803,8 +4014,8 @@ namespace MacVMStudio
             SaveConfig();
             if (!File.Exists(_reimsCtl))
             {
-                AppendLog("[Chưa cài Engine] Bấm nút '2. Cài Reims Engine' trên thanh ngang trên cùng trước.\n",
-                          "[Missing Engine] Click '2. Install Engine' on the top setup bar first.\n", MacTheme.Red);
+                AppendLog("[Chưa cài Engine] Bấm nút '2. Cài engine' trên thanh ngang trên cùng trước.\n",
+                          "[Missing Engine] Click '2. Install engine' on the top setup bar first.\n", MacTheme.Red);
                 return;
             }
 
@@ -3838,6 +4049,9 @@ namespace MacVMStudio
                     string vmDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\share\reims-ctl\vms\" + vmName);
                     string vmToml = Path.Combine(vmDir, "vm.toml");
                     if (!File.Exists(vmToml)) throw new InvalidOperationException(Tr("Hãy tạo máy ảo trước khi khởi động.", "Create the VM before starting it."));
+                    if (!IsQemuInstall(SelectedQemuPath()))
+                        throw new InvalidOperationException(Tr("Thiếu QEMU hoặc qemu-img. Kiểm tra đường dẫn trong Cài đặt.",
+                            "QEMU or qemu-img is missing. Check the path in Settings."));
                     var vmSettings = File.ReadAllText(vmToml);
                     bool basicGraphics = Regex.IsMatch(vmSettings, @"(?im)^\s*graphics\s*=.*vmware[-_]svga");
                     string args = string.Format("set {0} --cpus {1} --memory {2}G", vmName, cores, ram);
@@ -3895,15 +4109,90 @@ namespace MacVMStudio
             });
         }
 
+        private static string InstalledQemuPath()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                @".local\share\reims-ctl\qemu\current\bin\qemu-system-x86_64.exe");
+        }
+
+        private string SelectedQemuPath()
+        {
+            return string.IsNullOrEmpty(_cfg.QemuPath) ? InstalledQemuPath() : _cfg.QemuPath;
+        }
+
+        private static bool IsQemuInstall(string path)
+        {
+            return !string.IsNullOrWhiteSpace(path) && Path.IsPathRooted(path)
+                && string.Equals(Path.GetFileName(path), "qemu-system-x86_64.exe", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(path) && File.Exists(Path.Combine(Path.GetDirectoryName(path), "qemu-img.exe"));
+        }
+
+        private void BrowseQemu()
+        {
+            using (var dialog = new OpenFileDialog
+            {
+                Title = Tr("Chọn QEMU x64 đã cài", "Choose an installed QEMU x64"),
+                Filter = "QEMU x64 (qemu-system-x86_64.exe)|qemu-system-x86_64.exe",
+                CheckFileExists = true,
+                InitialDirectory = Path.GetDirectoryName(SelectedQemuPath())
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (!IsQemuInstall(dialog.FileName))
+                {
+                    MessageBox.Show(this, Tr("Chọn thư mục có cả qemu-system-x86_64.exe và qemu-img.exe.",
+                        "Select a directory containing qemu-system-x86_64.exe and qemu-img.exe."),
+                        "QEMU", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                SetQemuPath(dialog.FileName);
+            }
+        }
+
+        private void SetQemuPath(string path)
+        {
+            _cfg.QemuPath = path;
+            UpdateQemuPath();
+            RefreshStatusPills();
+            SaveConfig();
+        }
+
+        private void UpdateQemuPath()
+        {
+            _txtQemu.Text = SelectedQemuPath();
+            _txtQemu.SelectionStart = 0;
+            _btnRevealQemu.Enabled = File.Exists(_txtQemu.Text);
+            _btnDefaultQemu.Enabled = !string.IsNullOrEmpty(_cfg.QemuPath);
+            _txtQemu.AccessibleName = _lblQemu.Text;
+            _displayTips.SetToolTip(_txtQemu, _txtQemu.Text);
+            _displayTips.SetToolTip(_btnBrowseQemu, Tr("Dùng QEMU đi kèm Reims để bật Metal trong macOS.",
+                "Use a Reims-enabled QEMU build for Metal in macOS."));
+        }
+
+        private void RevealQemu()
+        {
+            string path = SelectedQemuPath();
+            if (!File.Exists(path)) return;
+            Process.Start("explorer.exe", "/select,\"" + path + "\"");
+        }
+
+        private void ConfigureReimsEngine(ProcessStartInfo start)
+        {
+            string path = SelectedQemuPath();
+            if (IsQemuInstall(path) || !string.IsNullOrEmpty(_cfg.QemuPath)) start.EnvironmentVariables["REIMS_CTL_QEMU"] = path;
+        }
+
         private ProcessStartInfo ReimsCommand(string arguments)
         {
-            return new ProcessStartInfo
+            var start = new ProcessStartInfo
             {
                 FileName = _reimsCtl,
                 Arguments = arguments,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
+            ConfigureReimsEngine(start);
+            return start;
         }
 
         private void RunReimsSync(string args)
@@ -4372,7 +4661,7 @@ namespace MacVMStudio
                 var t1 = new Label { Text = "MacNest VM", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
                 var t2 = new Label
                 {
-                    Text = Tr("v1.0 · Bản chính thức cho Radeon đã kiểm thử", "v1.0 · Stable release for tested Radeon hardware"),
+                    Text = Tr("v1.1 · Bản chính thức cho Radeon đã kiểm thử", "v1.1 · Stable release for tested Radeon hardware"),
                     Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
                     ForeColor = MacTheme.Blue,
                     Location = new Point(63, 38),
@@ -4487,7 +4776,7 @@ a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:
   <h3>Files in C:\MacVM-Share (Click to download to macOS)</h3>
   <table id='t'></table>
 </div>
-<footer>MacNest VM 1.0 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
+<footer>MacNest VM 1.1 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
 <script>
 const d=document.getElementById('drop'),pk=document.getElementById('pick');
 d.onclick=()=>pk.click();pk.onchange=()=>[...pk.files].forEach(up);
