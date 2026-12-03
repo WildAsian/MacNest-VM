@@ -284,7 +284,7 @@ namespace MacVMStudioSetup
     {
         public const string AppDisplayName = "MacNest VM";
         private const string LegacyInstallDirectory = "MacVMStudio by HauTranVN";
-        public const string AppVersion = "1.1";
+        public const string AppVersion = "1.1.1";
         public const string Magic = "MVMSFX23";
 
         [DllImport("WinHvPlatform.dll")]
@@ -464,6 +464,12 @@ namespace MacVMStudioSetup
 
             onProgress(82, tr("[3/5] Đang cấu hình Engine Reims-vGPU, Junction & PATH...", "[3/5] Configuring Reims-vGPU Engine, Junction & PATH..."));
             string dstBuild = Path.Combine(reimsData, "qemu", qemuBuildName);
+            foreach (string rom in new[] { "efi-virtio.rom", "kvmvapic.bin" })
+            {
+                if (!File.Exists(Path.Combine(dstBuild, "share", "qemu", rom))
+                    && !File.Exists(Path.Combine(dstBuild, "share", rom)))
+                    throw new FileNotFoundException(tr("Gói cài đặt thiếu firmware QEMU.", "Installer is missing QEMU firmware."), rom);
+            }
             string currentLink = Path.Combine(reimsData, "qemu", "current");
             if (Directory.Exists(currentLink))
             {
@@ -795,8 +801,8 @@ namespace MacVMStudioSetup
         {
             Text = InstallerCore.AppDisplayName + Tr(" — Trình cài đặt (v", " — Installer (v") + InstallerCore.AppVersion + ")";
             _lblSub.Text = Tr(
-                "Phiên bản v1.1 · Bộ cài Offline đầy đủ bản vá (Nhập file macOS offline · Thanh tiến trình trực tiếp)",
-                "Version 1.1 · Offline Installer with All Patches (Local macOS Image Import · Live Progress Monitor)");
+                "Phiên bản v1.1.1 · Bộ cài Offline đầy đủ bản vá (Nhập file macOS offline · Thanh tiến trình trực tiếp)",
+                "Version 1.1.1 · Offline Installer with All Patches (Local macOS Image Import · Live Progress Monitor)");
 
             // Update VN / EN toggle visuals
             _btnLangVi.Fill = !_isEn ? Theme.Blue : Color.FromArgb(38, 38, 46);

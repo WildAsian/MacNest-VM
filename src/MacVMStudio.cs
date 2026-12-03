@@ -168,6 +168,147 @@ namespace MacVMStudio
         }
     }
 
+    internal sealed class MacGlassCanvas : Panel
+    {
+        private readonly VScrollBar _scroll = new VScrollBar { Dock = DockStyle.Right, Visible = false, TabStop = false };
+        public readonly Panel Content = new Panel { BackColor = Color.Transparent };
+        private Bitmap _backdrop;
+        private bool _backdropIsLight;
+
+        public MacGlassCanvas()
+        {
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            Controls.Add(Content);
+            Controls.Add(_scroll);
+            _scroll.ValueChanged += delegate
+            {
+                Content.Top = -_scroll.Value;
+                Content.Invalidate(true);
+            };
+        }
+
+        public int ScrollOffset { get { return _scroll.Value; } }
+
+        public int ContentWidth(int height)
+        {
+            return ClientSize.Width - (height > ClientSize.Height ? SystemInformation.VerticalScrollBarWidth : 0);
+        }
+
+        public void SetExtent(int height, int line)
+        {
+            int viewport = Math.Max(1, ClientSize.Height);
+            _scroll.LargeChange = viewport;
+            _scroll.SmallChange = line;
+            _scroll.Maximum = Math.Max(viewport, height) - 1;
+            ScrollTo(_scroll.Value);
+            _scroll.Visible = height > viewport;
+            Content.SetBounds(0, -_scroll.Value, Math.Max(1, ContentWidth(height)), Math.Max(height, viewport));
+        }
+
+        public void ScrollTo(int top)
+        {
+            _scroll.Value = Math.Max(0, Math.Min(top, _scroll.Maximum - _scroll.LargeChange + 1));
+        }
+
+        public void TrackFocus(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (child.TabStop)
+                    child.Enter += delegate
+                    {
+                        int top = child.Top;
+                        for (Control ancestor = child.Parent; ancestor != Content; ancestor = ancestor.Parent)
+                            top += ancestor.Top;
+                        int bottom = top + Math.Min(child.Height, ClientSize.Height);
+                        if (top < ScrollOffset) ScrollTo(top);
+                        else if (bottom > ScrollOffset + ClientSize.Height) ScrollTo(bottom - ClientSize.Height);
+                    };
+                TrackFocus(child);
+            }
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            int lines = SystemInformation.MouseWheelScrollLines;
+            int step = lines < 0 ? _scroll.LargeChange : lines * _scroll.SmallChange;
+            ScrollTo(ScrollOffset - e.Delta * step / SystemInformation.MouseWheelScrollDelta);
+            var handled = e as HandledMouseEventArgs;
+            if (handled != null) handled.Handled = true;
+            base.OnMouseWheel(e);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            var clip = Rectangle.Intersect(e.ClipRectangle, ClientRectangle);
+            if (clip.Width > 0 && clip.Height > 0)
+                e.Graphics.DrawImage(GetBackdrop(), clip, clip, GraphicsUnit.Pixel);
+        }
+
+        public static void DrawRefraction(Graphics graphics, Control origin, int shift)
+        {
+            var canvas = origin as MacGlassCanvas;
+            int x = 0, y = 0;
+            for (Control node = origin; node.Parent != null && canvas == null; node = node.Parent)
+            {
+                x += node.Left;
+                y += node.Top;
+                canvas = node.Parent as MacGlassCanvas;
+            }
+            if (canvas == null || canvas.Width < 2 || canvas.Height < 2) return;
+            var image = canvas.GetBackdrop();
+            var source = Rectangle.Intersect(new Rectangle(x - shift, y - shift, origin.Width, origin.Height),
+                new Rectangle(Point.Empty, image.Size));
+            if (source.Width == 0 || source.Height == 0) return;
+            var destination = source;
+            destination.Offset(shift - x, shift - y);
+            graphics.DrawImage(image, destination, source, GraphicsUnit.Pixel);
+        }
+
+        private Bitmap GetBackdrop()
+        {
+            if (_backdrop != null && _backdrop.Size == ClientSize && _backdropIsLight == MacTheme.Light)
+                return _backdrop;
+            if (_backdrop != null) _backdrop.Dispose();
+            var bounds = new Rectangle(0, 0, Math.Max(1, ClientSize.Width), Math.Max(1, ClientSize.Height));
+            _backdrop = new Bitmap(bounds.Width, bounds.Height);
+            _backdropIsLight = MacTheme.Light;
+            using (var graphics = Graphics.FromImage(_backdrop))
+            {
+                using (var fill = new LinearGradientBrush(bounds, MacTheme.Tone(0x142A45, 0xEDF5FF),
+                    MacTheme.Tone(0x113D54, 0xA4CEF2), 37f))
+                    graphics.FillRectangle(fill, bounds);
+                PaintGlow(graphics, bounds, 0.19f, 0.07f, MacTheme.Tone(0x493878, 0xC7B9F5));
+                PaintGlow(graphics, bounds, 0.79f, 0.70f, MacTheme.Tone(0x17666D, 0xA1E5DA));
+                PaintGlow(graphics, bounds, 0.56f, 0.30f, MacTheme.Tone(0x234C78, 0xA5C8FC));
+            }
+            return _backdrop;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _backdrop != null) _backdrop.Dispose();
+            base.Dispose(disposing);
+        }
+
+        private static void PaintGlow(Graphics graphics, Rectangle bounds, float x, float y, Color color)
+        {
+            var ellipse = new RectangleF(bounds.X + (x - 0.52f) * bounds.Width,
+                bounds.Y + (y - 0.65f) * bounds.Height, 1.04f * bounds.Width, 1.30f * bounds.Height);
+            using (var shape = new GraphicsPath())
+            {
+                shape.AddEllipse(ellipse);
+                using (var glow = new PathGradientBrush(shape))
+                {
+                    glow.CenterColor = color;
+                    glow.SurroundColors = new[] { Color.FromArgb(0, color) };
+                    graphics.FillPath(glow, shape);
+                }
+            }
+        }
+    }
+
     internal class MacCard : Panel
     {
         public int Radius = 12;
@@ -196,10 +337,20 @@ namespace MacVMStudio
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var path = MacTheme.RoundedRect(rect, Radius))
             using (var fill = new LinearGradientBrush(rect,
-                Color.FromArgb(155, MacTheme.Adjust(FillColor, 18)),
-                Color.FromArgb(220, MacTheme.Adjust(FillColor, -7)), 70f))
-            using (var pen = new Pen(BorderColor, 1f))
+                Color.FromArgb(MacTheme.Light ? 94 : 104, MacTheme.Adjust(FillColor, 18)),
+                Color.FromArgb(MacTheme.Light ? 40 : 78, MacTheme.Adjust(FillColor, -7)), 115f))
+            using (var pen = new Pen(Color.FromArgb(162, BorderColor), 1f))
             {
+                if (Width > 72 && Height > 72 && FillColor == MacTheme.Card)
+                {
+                    int rimWidth = Math.Max(3, (int)Math.Round(e.Graphics.DpiX / 24f));
+                    var state = e.Graphics.Save();
+                    e.Graphics.SetClip(path, CombineMode.Intersect);
+                    using (var face = MacTheme.RoundedRect(Rectangle.Inflate(rect, -rimWidth, -rimWidth), Math.Max(2, Radius - rimWidth)))
+                        e.Graphics.SetClip(face, CombineMode.Exclude);
+                    MacGlassCanvas.DrawRefraction(e.Graphics, this, rimWidth);
+                    e.Graphics.Restore(state);
+                }
                 e.Graphics.FillPath(fill, path);
                 e.Graphics.DrawPath(pen, path);
                 if (rect.Width > 9 && rect.Height > 9)
@@ -290,6 +441,7 @@ namespace MacVMStudio
             Color bg = !Enabled ? MacTheme.Input
                      : _down ? MacTheme.Adjust(FillColor, -18)
                      : MacTheme.Adjust(FillColor, MacTheme.Light ? -_sheen : _sheen);
+            if (Enabled && FillColor == MacTheme.NeutralBtn) bg = Color.FromArgb(146, bg);
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var path = MacTheme.RoundedRect(rect, Radius))
             using (var brush = new LinearGradientBrush(rect, MacTheme.Adjust(bg, 10), bg, 90f))
@@ -914,7 +1066,7 @@ namespace MacVMStudio
         private bool _startingVm;
 
         // Main Split Layout (Resizable)
-        private Panel _pnlBody;
+        private MacGlassCanvas _pnlBody;
         private Panel _pnlLeft;
         private MacCard _cardRight;
         private MacCard _consoleWrap;
@@ -1198,14 +1350,7 @@ namespace MacVMStudio
             _pnlFoot.Controls.AddRange(new Control[] { _lblFooterCredits, _btnCredits });
 
             // ===== 4. MAIN BODY CONTAINER =====
-            _pnlBody = new Panel { Dock = DockStyle.Fill, BackColor = MacTheme.Canvas, AutoScroll = true };
-            _pnlBody.Paint += (sender, args) =>
-            {
-                if (_pnlBody.ClientRectangle.IsEmpty) return;
-                using (var brush = new LinearGradientBrush(_pnlBody.ClientRectangle,
-                    MacTheme.Canvas, MacTheme.Tone(0x254968, 0xB6D8F6), 32f))
-                    args.Graphics.FillRectangle(brush, _pnlBody.ClientRectangle);
-            };
+            _pnlBody = new MacGlassCanvas { Dock = DockStyle.Fill };
             _pnlLeft = new Panel { Location = new Point(14, 10), Size = new Size(540, 520), BackColor = Color.Transparent };
 
             _segView = new MacSegmentedControl
@@ -1218,7 +1363,7 @@ namespace MacVMStudio
             {
                 _pageOverview.Visible = (_segView.SelectedIndex == 0);
                 _pageAdvanced.Visible = (_segView.SelectedIndex == 1);
-                if (_pnlBody != null) _pnlBody.AutoScrollPosition = Point.Empty;
+                if (_pnlBody != null) _pnlBody.ScrollTo(0);
                 LayoutResponsive();
             };
             _pnlLeft.Controls.Add(_segView);
@@ -1318,8 +1463,9 @@ namespace MacVMStudio
             _consoleWrap.Controls.Add(_rtbLog);
             _cardRight.Controls.AddRange(new Control[] { _lblConsoleHeader, _btnCopyLog, _btnClearLog, _lblDropBadge, _pnlProgress, _consoleWrap });
 
-            _pnlBody.Controls.Add(_pnlLeft);
-            _pnlBody.Controls.Add(_cardRight);
+            _pnlBody.Content.Controls.Add(_pnlLeft);
+            _pnlBody.Content.Controls.Add(_cardRight);
+            _pnlBody.TrackFocus(_pnlBody.Content);
 
             // Order matters for Dock layout
             Controls.Add(_pnlBody);
@@ -1352,13 +1498,7 @@ namespace MacVMStudio
         {
             if (_cardTune == null || _rtbLog == null || _layingOut || ClientSize.Width < 1 || WindowState == FormWindowState.Minimized) return;
             _layingOut = true;
-            var scroll = _pnlBody.AutoScrollPosition;
-            if (_pnlBody.HorizontalScroll.Visible)
-            {
-                _pnlBody.AutoScroll = false;
-                _pnlBody.AutoScroll = true;
-            }
-            _pnlBody.SuspendLayout();
+            _pnlBody.Content.SuspendLayout();
             try
             {
                 double scale = _segView.Height / 30.0;
@@ -1400,14 +1540,19 @@ namespace MacVMStudio
                 _lblFooterCredits.AutoEllipsis = true;
                 _lblFooterCredits.SetBounds(inset, dip(6), Math.Max(1, _btnCredits.Left - inset - gap), dip(25));
 
-                int usableW = w - SystemInformation.VerticalScrollBarWidth - inset * 2;
-                int leftW = narrow ? usableW : Math.Min(dip(650), Math.Max(dip(540), (usableW - gap) / 2));
                 int pageTop = dip(41);
                 int pageH = _segView.SelectedIndex == 1 ? _cardTune.Height : _btnSaveProfile.Bottom;
                 int contentH = pageTop + pageH;
                 int height = narrow ? contentH : Math.Max(contentH, _pnlBody.Height - dip(16));
-                var offset = _pnlBody.AutoScrollPosition;
-                _pnlLeft.SetBounds(inset + offset.X, dip(8) + offset.Y, leftW, height);
+                int rightY = narrow ? dip(20) + contentH : dip(8);
+                int rightH = narrow ? dip(365) : height;
+                int extent = rightY + rightH + dip(8);
+                int bodyW = _pnlBody.ContentWidth(extent);
+                int usableW = bodyW - inset * 2;
+                int columnGap = dip(12);
+                int leftW = narrow ? usableW : (usableW - columnGap) / 2;
+                _pnlBody.SetExtent(extent, dip(18));
+                _pnlLeft.SetBounds(inset, dip(8), leftW, height);
                 _segView.Width = leftW;
                 _pageOverview.SetBounds(0, pageTop, leftW, height - pageTop);
                 _pageAdvanced.SetBounds(0, pageTop, leftW, height - pageTop);
@@ -1421,15 +1566,20 @@ namespace MacVMStudio
                 }
                 _stpDisk.Left = leftW - _stpDisk.Width - inset;
                 _cbRes.Width = Math.Max(1, _stpDisk.Left - _cbRes.Left - gap);
+                CenterSettingsRow(_lblMacOsRow, _cbMacOS);
+                CenterSettingsRow(_lblSourceRow, _cbInstallSource);
+                CenterSettingsRow(_lblLocalPathRow, _btnBrowseImage, _txtLocalImage);
+                CenterSettingsRow(_lblGpuRow, _cbGpu);
+                CenterSettingsRow(_lblResDiskRow, _stpDisk, _cbRes);
+                CenterSettingsRow(_lblBootArgsRow, _txtBootArgs);
+                CenterSettingsRow(_lblGraphics, _btnApplyGraphics, _cbGraphics);
 
                 LayoutActionRow(new[] { _btnStart, _btnPause, _btnStop }, leftW, gap, 2);
                 LayoutActionRow(new[] { _btnShareDir, _btnToolsStatus, _btnSaveProfile }, leftW, gap, 1);
 
-                int rightX = narrow ? inset : inset + leftW + dip(12);
-                int rightY = narrow ? dip(20) + contentH : dip(8);
-                int rightW = narrow ? usableW : w - SystemInformation.VerticalScrollBarWidth - rightX - inset;
-                int rightH = narrow ? dip(365) : height;
-                _cardRight.SetBounds(rightX + offset.X, rightY + offset.Y, rightW, rightH);
+                int rightX = narrow ? inset : inset + leftW + columnGap;
+                int rightW = bodyW - rightX - inset;
+                _cardRight.SetBounds(rightX, rightY, rightW, rightH);
                 _btnClearLog.SetBounds(rightW - inset - dip(70), dip(40), dip(70), dip(27));
                 _btnCopyLog.SetBounds(_btnClearLog.Left - dip(92), dip(40), dip(84), dip(27));
                 _lblConsoleHeader.AutoSize = false;
@@ -1445,14 +1595,18 @@ namespace MacVMStudio
                 _progBar.SetBounds(dip(10), dip(36), panelW - dip(20), dip(9));
                 _consoleWrap.SetBounds(inset, dip(140), panelW, rightH - dip(152));
                 _rtbLog.SetBounds(gap, gap, _consoleWrap.Width - 2 * gap, _consoleWrap.Height - 2 * gap);
-                _pnlBody.AutoScrollMinSize = new Size(0, rightY + rightH + dip(8));
             }
             finally
             {
-                _pnlBody.ResumeLayout(true);
-                _pnlBody.AutoScrollPosition = new Point(0, -scroll.Y);
+                _pnlBody.Content.ResumeLayout(true);
                 _layingOut = false;
             }
+        }
+
+        private static void CenterSettingsRow(Label label, params Control[] fields)
+        {
+            int middle = label.Top + label.Height / 2;
+            foreach (Control field in fields) field.Top = middle - field.Height / 2;
         }
 
         private static void LayoutActionRow(MacButton[] buttons, int width, int gap, int firstWeight)
@@ -1807,7 +1961,7 @@ namespace MacVMStudio
                 DrawMode = DrawMode.OwnerDrawFixed,
                 BackColor = MacTheme.Input,
                 ForeColor = MacTheme.TextPrimary,
-                FlatStyle = FlatStyle.Standard,
+                FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.5f)
             };
             Action updateItemHeight = () => cb.ItemHeight = TextRenderer.MeasureText("Égj", cb.Font).Height + 6;
@@ -1875,7 +2029,7 @@ namespace MacVMStudio
         // ===== LANGUAGE ENGINE (VN / EN) =====
         private void ApplyLanguage()
         {
-            Text = "MacNest VM 1.1";
+            Text = "MacNest VM 1.1.1";
             _updatingTheme = true;
             try
             {
@@ -2233,9 +2387,15 @@ namespace MacVMStudio
             if (Process.GetProcessesByName("qemu-system-x86_64").Length > 0) return;
 
             string vmDisk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\share\reims-ctl\vms\" + _cfg.VmName + @"\disk.qcow2");
-            bool hasVm = File.Exists(vmDisk);
             string vmToml = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\share\reims-ctl\vms\" + _cfg.VmName + @"\vm.toml");
-            bool hasInstaller = File.Exists(vmToml) && File.ReadAllText(vmToml).Contains("installer =");
+            bool hasVm = File.Exists(vmToml);
+            bool hasInstaller = false;
+            if (hasVm)
+            {
+                try { hasInstaller = Regex.IsMatch(File.ReadAllText(vmToml), @"(?m)^installer\s*="); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
 
             if (_hasCompletedTask && _lastTaskExitCode != 0)
             {
@@ -2255,7 +2415,7 @@ namespace MacVMStudio
             _progBar.Indeterminate = false;
             _progBar.PulseActive = false;
             _progBar.BarColor = hasVm ? MacTheme.Green : MacTheme.Blue;
-            _progBar.Value = _hasCompletedTask ? 100 : 0;
+            _progBar.Value = 0;
             _lblProgStage.ForeColor = hasVm ? MacTheme.TextSecondary : MacTheme.TextMuted;
             _lblProgStage.Text = hasVm
                 ? (hasInstaller
@@ -2268,7 +2428,7 @@ namespace MacVMStudio
             long diskLen = 0;
             if (hasVm) { try { diskLen = new FileInfo(vmDisk).Length; } catch { } }
             _lblProgMetrics.ForeColor = MacTheme.TextMuted;
-            _lblProgMetrics.Text = hasVm ? ("disk.qcow2: " + FormatBytes(diskLen)) : "—";
+            _lblProgMetrics.Text = diskLen > 0 ? ("disk.qcow2: " + FormatBytes(diskLen)) : "—";
             _progBar.Invalidate();
         }
 
@@ -3017,8 +3177,8 @@ namespace MacVMStudio
                             AppendLog("Reims không thấy GPU Vulkan. Có thể chọn hiển thị cơ bản VMware SVGA.\n",
                                 "Reims found no Vulkan GPU. VMware SVGA basic display is available.\n", MacTheme.Amber);
 
-                        AppendLog("=== MacNest VM 1.1 ===\n",
-                                  "=== MacNest VM 1.1 ===\n", MacTheme.Blue);
+                        AppendLog("=== MacNest VM 1.1.1 ===\n",
+                                  "=== MacNest VM 1.1.1 ===\n", MacTheme.Blue);
                         AppendLog(host.Report(false), host.Report(true), MacTheme.Green);
 
                         if (_isFirstRun)
@@ -3404,6 +3564,7 @@ namespace MacVMStudio
                     if (string.Equals(fileName, _reimsCtl, StringComparison.OrdinalIgnoreCase))
                         ConfigureReimsEngine(psi);
 
+                    var cpuWarnings = new HashSet<string>(StringComparer.Ordinal);
                     using (var p = new Process { StartInfo = psi })
                     {
                         p.OutputDataReceived += (s, e) =>
@@ -3418,7 +3579,13 @@ namespace MacVMStudio
                         {
                             if (e.Data != null)
                             {
-                                AppendExternalLine(e.Data, MacTheme.Amber);
+                                if (!trackBar && e.Data.IndexOf("warning: host doesn't support requested feature:", StringComparison.Ordinal) >= 0
+                                    && !cpuWarnings.Add(e.Data)) return;
+                                bool missingRom = e.Data.IndexOf("failed to find romfile", StringComparison.OrdinalIgnoreCase) >= 0;
+                                AppendExternalLine(e.Data, missingRom ? MacTheme.Red : MacTheme.Amber);
+                                if (missingRom)
+                                    AppendLog("QEMU không tìm thấy firmware. Dùng bộ cài MacNest VM để sửa QEMU hoặc chọn lại thư mục QEMU đầy đủ.\n",
+                                        "QEMU could not find its firmware. Repair QEMU with MacNest VM Setup or select a complete QEMU installation.\n", MacTheme.Red);
                                 if (trackBar) UpdateProgressFromOutputLine(e.Data);
                             }
                         };
@@ -3445,11 +3612,15 @@ namespace MacVMStudio
                 }
                 finally
                 {
-                    if (trackBar)
+                    if (trackBar || exitCode != 0)
                     {
-                        _taskRunning = false;
                         _lastTaskExitCode = exitCode;
                         _hasCompletedTask = true;
+                        _taskRunning = false;
+                    }
+                    else
+                    {
+                        _lastTaskExitCode = 0;
                     }
                     try
                     {
@@ -4661,7 +4832,7 @@ namespace MacVMStudio
                 var t1 = new Label { Text = "MacNest VM", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
                 var t2 = new Label
                 {
-                    Text = Tr("v1.1 · Bản chính thức cho Radeon đã kiểm thử", "v1.1 · Stable release for tested Radeon hardware"),
+                    Text = Tr("v1.1.1 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.1 · Stable release for tested Radeon hardware"),
                     Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
                     ForeColor = MacTheme.Blue,
                     Location = new Point(63, 38),
@@ -4776,7 +4947,7 @@ a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:
   <h3>Files in C:\MacVM-Share (Click to download to macOS)</h3>
   <table id='t'></table>
 </div>
-<footer>MacNest VM 1.1 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
+<footer>MacNest VM 1.1.1 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
 <script>
 const d=document.getElementById('drop'),pk=document.getElementById('pick');
 d.onclick=()=>pk.click();pk.onchange=()=>[...pk.files].forEach(up);

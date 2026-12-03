@@ -54,7 +54,18 @@ try {
                     $view.SelectedIndex = $page
                     [Windows.Forms.Application]::DoEvents()
                     $type.GetMethod('LayoutResponsive',$flags).Invoke($form,@())
-                    if ($body.HorizontalScroll.Visible) { throw "Horizontal overflow at $width in $locale/$mode/$page." }
+                    $content = $body.Content
+                    $rightBefore = $right.Right
+                    $leftBefore = $left.Left
+                    $body.ScrollTo([int]::MaxValue)
+                    [Windows.Forms.Application]::DoEvents()
+                    if ($body.HorizontalScroll.Visible -or $content.Left -ne 0 -or $left.Left -ne $leftBefore -or $right.Right -ne $rightBefore) {
+                        throw "Horizontal shift or overflow at $width in $locale/$mode/$page."
+                    }
+                    if ($left.Left -ne ($content.ClientSize.Width - $right.Right)) { throw 'Body gutters are uneven.' }
+                    if (($body.ScrollOffset + $body.Height) -lt $right.Bottom) { throw 'The console bottom is unreachable.' }
+                    $body.ScrollTo(0)
+                    [Windows.Forms.Application]::DoEvents()
                     Assert-Bounds $themeMenu
                     Assert-Bounds (Get-Field '_lblFooterCredits')
                     foreach ($stepper in @((Get-Field '_stpCores'), (Get-Field '_stpRam'), (Get-Field '_stpDisk'))) {
@@ -68,13 +79,21 @@ try {
                     if ($width -ge 1100 -and $left.Right -gt $right.Left) { throw 'Side-by-side cards overlap.' }
                     if ($page -eq 1) {
                         Assert-Bounds (Get-Field '_cardTune')
+                        foreach ($pair in @(@('_lblMacOsRow','_cbMacOS'), @('_lblLocalPathRow','_txtLocalImage'),
+                                           @('_lblResDiskRow','_stpDisk'), @('_lblGraphics','_btnApplyGraphics'))) {
+                            $label = Get-Field $pair[0]
+                            $control = Get-Field $pair[1]
+                            if ([Math]::Abs($label.Top+$label.Height/2-$control.Top-$control.Height/2) -gt 1) {
+                                throw "Settings row is off-center: $($pair[1])."
+                            }
+                        }
                         Assert-Bounds (Get-Field '_txtQemu')
                         Assert-Bounds (Get-Field '_btnDefaultQemu')
                     }
                     if ($ScreenshotDirectory -and $width -eq 1160 -and $locale -eq 'vi' -and $mode -ne 'auto') {
-                        if ($page -eq 1) { $body.AutoScrollPosition=[Drawing.Point]::new(0,[int](240*$layoutScale)) }
+                        if ($page -eq 1) { $body.ScrollTo([int](170*$layoutScale)) }
                         Save-Snapshot "$mode-$page"
-                        $body.AutoScrollPosition=[Drawing.Point]::Empty
+                        $body.ScrollTo(0)
                     }
                 }
             }

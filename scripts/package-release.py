@@ -81,6 +81,12 @@ def update_engine(base_path, base_sha256, dist, engine_bin, reims_ctl, build_nam
                     if name.startswith(old_prefix):
                         key = name[len(old_prefix):]
                         name = new_prefix + key
+                    # The Windows executable resolves its data relative to bin/../share/qemu.
+                    if key.startswith("share/"):
+                        data = key.removeprefix("share/")
+                        if "/" not in data or data.split("/", 1)[0] in {"dtb", "firmware", "keymaps"}:
+                            key = "share/qemu/" + data
+                            name = new_prefix + key
                     if name == "app/engine-manifest.txt":
                         updated.writestr(name, manifest_text)
                         replaced.add(key)
@@ -92,6 +98,9 @@ def update_engine(base_path, base_sha256, dist, engine_bin, reims_ctl, build_nam
                     else:
                         with original.open(item) as entry, updated.open(name, "w") as target:
                             shutil.copyfileobj(entry, target)
+                for rom in ("efi-virtio.rom", "kvmvapic.bin"):
+                    if new_prefix + "share/qemu/" + rom not in updated.namelist():
+                        raise ValueError(f"Missing QEMU firmware {rom}")
                 for required in ("app/MacVMStudio.exe", "app/engine-manifest.txt", "engine-bundle/reims-ctl.exe",
                                  "bin/qemu-system-x86_64.exe", "bin/reims-vgpu-compile.exe"):
                     if required not in replaced:
