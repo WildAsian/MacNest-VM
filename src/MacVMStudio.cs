@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -79,6 +79,8 @@ namespace MacVMStudio
             { 0xA6A6B0, 0x3D5571 },
             { 0x9EB1C9, 0x506982 }
         };
+
+        public static bool GlassEnabled;
 
         public static Color Canvas { get { return Tone(0x0E1624, 0xD9E9F8); } }
         public static Color Toolbar { get { return Tone(0x192639, 0xF2F8FF); } }
@@ -173,13 +175,12 @@ namespace MacVMStudio
     {
         private readonly VScrollBar _scroll = new VScrollBar { Dock = DockStyle.Right, Visible = false, TabStop = false };
         public readonly Panel Content = new Panel { BackColor = Color.Transparent };
-        private Bitmap _backdrop;
-        private bool _backdropIsLight;
 
         public MacGlassCanvas()
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
+            BackColor = Color.Transparent;
             Controls.Add(Content);
             Controls.Add(_scroll);
             _scroll.ValueChanged += delegate
@@ -240,57 +241,72 @@ namespace MacVMStudio
             base.OnMouseWheel(e);
         }
 
-        protected override void OnPaintBackground(PaintEventArgs e)
+    }
+
+    internal sealed class MacGlassBackdrop : IDisposable
+    {
+        private Bitmap _backdrop;
+        private bool _backdropIsLight;
+
+        public void Draw(Graphics graphics, Size size, Rectangle clip)
         {
-            var clip = Rectangle.Intersect(e.ClipRectangle, ClientRectangle);
+            clip.Intersect(new Rectangle(Point.Empty, size));
             if (clip.Width > 0 && clip.Height > 0)
-                e.Graphics.DrawImage(GetBackdrop(), clip, clip, GraphicsUnit.Pixel);
+                graphics.DrawImage(GetImage(size), clip, clip, GraphicsUnit.Pixel);
         }
 
-        public static void DrawRefraction(Graphics graphics, Control origin, int shift)
+        public static void DrawRim(Graphics graphics, Control origin, Rectangle rect, GraphicsPath outline, int radius)
         {
-            var canvas = origin as MacGlassCanvas;
-            int x = 0, y = 0;
-            for (Control node = origin; node.Parent != null && canvas == null; node = node.Parent)
+            var form = origin.FindForm() as MainForm;
+            if (form == null) return;
+            int x = rect.X, y = rect.Y;
+            for (Control node = origin; node != form; node = node.Parent)
             {
                 x += node.Left;
                 y += node.Top;
-                canvas = node.Parent as MacGlassCanvas;
             }
-            if (canvas == null || canvas.Width < 2 || canvas.Height < 2) return;
-            var image = canvas.GetBackdrop();
-            var source = Rectangle.Intersect(new Rectangle(x - shift, y - shift, origin.Width, origin.Height),
-                new Rectangle(Point.Empty, image.Size));
-            if (source.Width == 0 || source.Height == 0) return;
-            var destination = source;
-            destination.Offset(shift - x, shift - y);
-            graphics.DrawImage(image, destination, source, GraphicsUnit.Pixel);
+            int depth = Math.Max(2, Math.Min(7, rect.Height / 6));
+            var inner = Rectangle.Inflate(rect, -depth, -depth);
+            var sample = Rectangle.Intersect(new Rectangle(x + depth, y + depth,
+                rect.Width - depth * 2, rect.Height - depth * 2), form.ClientRectangle);
+            if (sample.Width <= 0 || sample.Height <= 0 || inner.Width <= 0 || inner.Height <= 0) return;
+            var state = graphics.Save();
+            try
+            {
+                graphics.SetClip(outline, CombineMode.Intersect);
+                using (var face = MacTheme.RoundedRect(inner, Math.Max(2, radius - depth)))
+                    graphics.SetClip(face, CombineMode.Exclude);
+                graphics.DrawImage(form.GlassBackdrop.GetImage(form.ClientSize), rect, sample, GraphicsUnit.Pixel);
+            }
+            finally { graphics.Restore(state); }
         }
 
-        private Bitmap GetBackdrop()
+        private Bitmap GetImage(Size size)
         {
-            if (_backdrop != null && _backdrop.Size == ClientSize && _backdropIsLight == MacTheme.Light)
+            if (_backdrop != null && _backdrop.Size == size && _backdropIsLight == MacTheme.Light)
                 return _backdrop;
-            if (_backdrop != null) _backdrop.Dispose();
-            var bounds = new Rectangle(0, 0, Math.Max(1, ClientSize.Width), Math.Max(1, ClientSize.Height));
+            Dispose();
+            var bounds = new Rectangle(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height));
             _backdrop = new Bitmap(bounds.Width, bounds.Height);
             _backdropIsLight = MacTheme.Light;
             using (var graphics = Graphics.FromImage(_backdrop))
             {
-                using (var fill = new LinearGradientBrush(bounds, MacTheme.Tone(0x142A45, 0xEDF5FF),
-                    MacTheme.Tone(0x113D54, 0xA4CEF2), 37f))
+                using (var fill = new LinearGradientBrush(bounds, MacTheme.Tone(0x10182D, 0xE8E7FF),
+                    MacTheme.Tone(0x122940, 0xBBE9EB), 42f))
                     graphics.FillRectangle(fill, bounds);
-                PaintGlow(graphics, bounds, 0.19f, 0.07f, MacTheme.Tone(0x493878, 0xC7B9F5));
-                PaintGlow(graphics, bounds, 0.79f, 0.70f, MacTheme.Tone(0x17666D, 0xA1E5DA));
-                PaintGlow(graphics, bounds, 0.56f, 0.30f, MacTheme.Tone(0x234C78, 0xA5C8FC));
+                PaintGlow(graphics, bounds, 0.14f, 0.20f, MacTheme.Tone(0x423466, 0xC6B6FA));
+                PaintGlow(graphics, bounds, 0.88f, 0.78f, MacTheme.Tone(0x0E5961, 0xA7E7DE));
+                PaintGlow(graphics, bounds, 0.63f, 0.34f, MacTheme.Tone(0x294A76, 0xA9CAFF));
+                PaintGlow(graphics, bounds, 0.12f, 0.86f, MacTheme.Tone(0x253673, 0xD5E5FF));
             }
             return _backdrop;
         }
 
-        protected override void Dispose(bool disposing)
+        public void Dispose()
         {
-            if (disposing && _backdrop != null) _backdrop.Dispose();
-            base.Dispose(disposing);
+            if (_backdrop == null) return;
+            _backdrop.Dispose();
+            _backdrop = null;
         }
 
         private static void PaintGlow(Graphics graphics, Rectangle bounds, float x, float y, Color color)
@@ -305,6 +321,50 @@ namespace MacVMStudio
                     glow.CenterColor = color;
                     glow.SurroundColors = new[] { Color.FromArgb(0, color) };
                     graphics.FillPath(glow, shape);
+                }
+            }
+        }
+    }
+
+    internal static class MacGlass
+    {
+        public static void Draw(Graphics graphics, Control origin, Rectangle rect, int radius,
+            Color tint, int strength, Color border)
+        {
+            if (rect.Width < 2 || rect.Height < 2) return;
+            bool glass = MacTheme.GlassEnabled;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var shape = MacTheme.RoundedRect(rect, radius))
+            {
+                if (glass && strength < 180)
+                    MacGlassBackdrop.DrawRim(graphics, origin, rect, shape, radius);
+
+                int topAlpha = glass ? Math.Min(255, strength + 38) : 255;
+                int bottomAlpha = glass ? strength : 255;
+                using (var fill = new LinearGradientBrush(rect,
+                    Color.FromArgb(topAlpha, MacTheme.Adjust(tint, glass ? 17 : 0)),
+                    Color.FromArgb(bottomAlpha, tint), 112f))
+                    graphics.FillPath(fill, shape);
+
+                if (!glass && border == Color.Transparent) return;
+                Color edge = glass ? Color.FromArgb(MacTheme.Light ? 110 : 158,
+                    border == Color.Transparent ? MacTheme.CardBorder : border) : border;
+                using (var pen = new Pen(edge))
+                    graphics.DrawPath(pen, shape);
+
+                if (!glass || rect.Width < 8 || rect.Height < 8) return;
+                var inside = Rectangle.Inflate(rect, -1, -1);
+                using (var rim = MacTheme.RoundedRect(inside, Math.Max(2, radius - 1)))
+                using (var reflection = new LinearGradientBrush(inside, Color.White, Color.Transparent, 115f))
+                {
+                    reflection.InterpolationColors = new ColorBlend
+                    {
+                        Colors = new[] { Color.FromArgb(237, Color.White), Color.FromArgb(75, Color.White),
+                            Color.FromArgb(14, Color.White), Color.FromArgb(132, Color.White) },
+                        Positions = new[] { 0f, 0.24f, 0.64f, 1f }
+                    };
+                    using (var pen = new Pen(reflection, 1.15f))
+                        graphics.DrawPath(pen, rim);
                 }
             }
         }
@@ -333,37 +393,10 @@ namespace MacVMStudio
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            if (Width < 2 || Height < 2) return;
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (var path = MacTheme.RoundedRect(rect, Radius))
-            using (var fill = new LinearGradientBrush(rect,
-                Color.FromArgb(MacTheme.Light ? 94 : 104, MacTheme.Adjust(FillColor, 18)),
-                Color.FromArgb(MacTheme.Light ? 40 : 78, MacTheme.Adjust(FillColor, -7)), 115f))
-            using (var pen = new Pen(Color.FromArgb(162, BorderColor), 1f))
-            {
-                if (Width > 72 && Height > 72 && FillColor == MacTheme.Card)
-                {
-                    int rimWidth = Math.Max(3, (int)Math.Round(e.Graphics.DpiX / 24f));
-                    var state = e.Graphics.Save();
-                    e.Graphics.SetClip(path, CombineMode.Intersect);
-                    using (var face = MacTheme.RoundedRect(Rectangle.Inflate(rect, -rimWidth, -rimWidth), Math.Max(2, Radius - rimWidth)))
-                        e.Graphics.SetClip(face, CombineMode.Exclude);
-                    MacGlassCanvas.DrawRefraction(e.Graphics, this, rimWidth);
-                    e.Graphics.Restore(state);
-                }
-                e.Graphics.FillPath(fill, path);
-                e.Graphics.DrawPath(pen, path);
-                if (rect.Width > 9 && rect.Height > 9)
-                {
-                    var inside = Rectangle.Inflate(rect, -2, -2);
-                    using (var rim = MacTheme.RoundedRect(inside, Math.Max(2, Radius - 2)))
-                    using (var sheen = new LinearGradientBrush(inside,
-                        Color.FromArgb(MacTheme.Light ? 200 : 108, Color.White), Color.Transparent, 95f))
-                    using (var light = new Pen(sheen, 1f))
-                        e.Graphics.DrawPath(light, rim);
-                }
-            }
+            int radius = Radius < 16 && Height > 64 ? 16 : Radius;
+            MacGlass.Draw(e.Graphics, this, rect, radius, FillColor,
+                MacTheme.Light ? 45 : 61, BorderColor);
         }
     }
 
@@ -442,18 +475,12 @@ namespace MacVMStudio
             Color bg = !Enabled ? MacTheme.Input
                      : _down ? MacTheme.Adjust(FillColor, -18)
                      : MacTheme.Adjust(FillColor, MacTheme.Light ? -_sheen : _sheen);
-            if (Enabled && FillColor == MacTheme.NeutralBtn) bg = Color.FromArgb(146, bg);
+            bool neutral = FillColor == MacTheme.NeutralBtn || !Enabled;
+            int strength = neutral ? (_down ? 136 : 71 + _sheen * 2) : (_down ? 248 : 226);
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (var path = MacTheme.RoundedRect(rect, Radius))
-            using (var brush = new LinearGradientBrush(rect, MacTheme.Adjust(bg, 10), bg, 90f))
-            {
-                e.Graphics.FillPath(brush, path);
-                if (BorderColor != Color.Transparent)
-                {
-                    using (var pen = new Pen(_hover ? MacTheme.Adjust(BorderColor, 20) : BorderColor, 1f))
-                        e.Graphics.DrawPath(pen, path);
-                }
-            }
+            var edge = _hover && BorderColor != Color.Transparent ? MacTheme.Adjust(BorderColor, 20) : BorderColor;
+            int radius = MacTheme.GlassEnabled ? Math.Max(Radius, Math.Min(15, Height / 3)) : Radius;
+            MacGlass.Draw(e.Graphics, this, rect, radius, bg, strength, edge);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(rect, -3, -3));
             TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(4, 0, Math.Max(1, Width - 8), Height),
                 Enabled ? (FillColor == MacTheme.Green && !MacTheme.Light ? Color.FromArgb(14, 26, 18) : FillColor == MacTheme.Blue || FillColor == MacTheme.Green || FillColor == MacTheme.Red || FillColor == MacTheme.Indigo ? Color.White : ForeColor) : MacTheme.TextMuted,
@@ -479,15 +506,9 @@ namespace MacVMStudio
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             int rad = Height / 2;
-            Color bg = Color.FromArgb(40, DotColor.R, DotColor.G, DotColor.B);
-            Color bd = Color.FromArgb(95, DotColor.R, DotColor.G, DotColor.B);
-            using (var path = MacTheme.RoundedRect(rect, rad))
-            using (var brush = new SolidBrush(bg))
-            using (var pen = new Pen(bd, 1f))
-            {
-                e.Graphics.FillPath(brush, path);
-                e.Graphics.DrawPath(pen, path);
-            }
+            Color tint = Color.FromArgb((DotColor.R + 2 * MacTheme.Input.R) / 3,
+                (DotColor.G + 2 * MacTheme.Input.G) / 3, (DotColor.B + 2 * MacTheme.Input.B) / 3);
+            MacGlass.Draw(e.Graphics, this, rect, rad, tint, 80, DotColor);
             int dotSize = 7;
             int dy = (Height - dotSize) / 2;
             using (var dotBrush = new SolidBrush(DotColor))
@@ -577,13 +598,8 @@ namespace MacVMStudio
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var outer = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (var bgPath = MacTheme.RoundedRect(outer, 8))
-            using (var bgBrush = new SolidBrush(MacTheme.Input))
-            using (var bdPen = new Pen(MacTheme.CardBorder, 1f))
-            {
-                e.Graphics.FillPath(bgBrush, bgPath);
-                e.Graphics.DrawPath(bdPen, bgPath);
-            }
+            int radius = MacTheme.GlassEnabled ? Math.Min(17, Height / 2) : 8;
+            MacGlass.Draw(e.Graphics, this, outer, radius, MacTheme.Input, 66, MacTheme.CardBorder);
             if (_items.Length == 0) return;
             float segW = (Width - 6f) / _items.Length;
             for (int i = 0; i < _items.Length; i++)
@@ -593,13 +609,11 @@ namespace MacVMStudio
                 var r = new Rectangle(left, 3, right - left, Height - 6);
                 if (i == _selectedIndex)
                 {
-                    using (var thumb = MacTheme.RoundedRect(r, 6))
-                    using (var tb = new SolidBrush(ActiveFill))
-                        e.Graphics.FillPath(tb, thumb);
+                    MacGlass.Draw(e.Graphics, this, r, Math.Max(2, radius - 3), ActiveFill, 225, Color.Transparent);
                 }
                 else if (i == _hoverIndex)
                 {
-                    using (var thumb = MacTheme.RoundedRect(r, 6))
+                    using (var thumb = MacTheme.RoundedRect(r, Math.Max(2, radius - 3)))
                     using (var tb = new SolidBrush(MacTheme.Adjust(MacTheme.Input, MacTheme.Light ? -12 : 18)))
                         e.Graphics.FillPath(tb, thumb);
                 }
@@ -647,14 +661,12 @@ namespace MacVMStudio
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             Color track = _checked ? MacTheme.Green : MacTheme.NeutralBorder;
-            using (var p = MacTheme.RoundedRect(r, Height / 2))
-            using (var b = new SolidBrush(track))
-                e.Graphics.FillPath(b, p);
+            MacGlass.Draw(e.Graphics, this, r, Height / 2, track, _checked ? 220 : 115, MacTheme.CardBorder);
             int pad = 2;
             int knob = Height - pad * 2 - 1;
             int kx = _checked ? Width - knob - pad - 1 : pad;
-            using (var kb = new SolidBrush(Color.White))
-                e.Graphics.FillEllipse(kb, kx, pad, knob, knob);
+            MacGlass.Draw(e.Graphics, this, new Rectangle(kx, pad, knob, knob),
+                knob / 2, Color.White, 223, Color.Transparent);
         }
     }
 
@@ -720,13 +732,8 @@ namespace MacVMStudio
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (var p = MacTheme.RoundedRect(r, 8))
-            using (var b = new SolidBrush(MacTheme.Input))
-            using (var pen = new Pen(MacTheme.CardBorder, 1f))
-            {
-                e.Graphics.FillPath(b, p);
-                e.Graphics.DrawPath(pen, p);
-            }
+            MacGlass.Draw(e.Graphics, this, r, Math.Min(14, Height / 2),
+                MacTheme.Input, 72, MacTheme.CardBorder);
             string txt = _val + (string.IsNullOrEmpty(Suffix) ? "" : " " + Suffix);
             using (var f = new Font("Segoe UI Semibold", 8.75f, FontStyle.Bold))
             {
@@ -750,13 +757,48 @@ namespace MacVMStudio
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (var p = MacTheme.RoundedRect(r, 8))
-            using (var br = new LinearGradientBrush(r, MacTheme.Blue, MacTheme.Indigo, 45f))
-                e.Graphics.FillPath(br, p);
-            using (var f = new Font("Segoe UI Semibold", 13f, FontStyle.Bold))
-                TextRenderer.DrawText(e.Graphics, "M", f, r, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            MacGlassIcon.Draw(e.Graphics, Math.Min(Width, Height), MacTheme.Light);
+        }
+    }
+
+    internal static class MacGlassIcon
+    {
+        public static void Draw(Graphics graphics, int size, bool light)
+        {
+            if (size < 2) return;
+            var state = graphics.Save();
+            try
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.ScaleTransform(size / 100f, size / 100f);
+                var tile = new Rectangle(3, 3, 93, 93);
+                using (var outline = MacTheme.RoundedRect(tile, 25))
+                using (var body = new LinearGradientBrush(tile,
+                    light ? Color.FromArgb(211, 121, 169, 255) : Color.FromArgb(231, 65, 116, 222),
+                    Color.FromArgb(248, 40, 40, 125), 117f))
+                using (var rim = new Pen(Color.FromArgb(207, Color.White), 2f))
+                {
+                    graphics.FillPath(body, outline);
+                    graphics.DrawPath(rim, outline);
+                }
+                var inset = new Rectangle(13, 13, 73, 59);
+                using (var reflection = MacTheme.RoundedRect(inset, 18))
+                using (var sheen = new LinearGradientBrush(inset, Color.FromArgb(159, Color.White),
+                    Color.FromArgb(0, Color.White), 105f))
+                    graphics.FillPath(sheen, reflection);
+
+                var mark = new[] { new Point(27, 70), new Point(27, 37), new Point(50, 61),
+                    new Point(73, 37), new Point(73, 70) };
+                using (var shade = new Pen(Color.FromArgb(111, 20, 27, 87), 11f) { LineJoin = LineJoin.Round,
+                    StartCap = LineCap.Round, EndCap = LineCap.Round })
+                using (var glyph = new Pen(Color.White, 7f) { LineJoin = LineJoin.Round,
+                    StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    graphics.DrawLines(shade, mark);
+                    graphics.DrawLines(glyph, mark);
+                }
+            }
+            finally { graphics.Restore(state); }
         }
     }
 
@@ -1182,6 +1224,21 @@ namespace MacVMStudio
         private DateTime _agentSeen = DateTime.MinValue;
         private bool _updatingControls;
         private bool _isFirstRun;
+        internal readonly MacGlassBackdrop GlassBackdrop = new MacGlassBackdrop();
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (MacTheme.GlassEnabled)
+                GlassBackdrop.Draw(e.Graphics, ClientSize, e.ClipRectangle);
+            else
+                base.OnPaintBackground(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) GlassBackdrop.Dispose();
+            base.Dispose(disposing);
+        }
 
         private bool IsEn { get { return string.Equals(_cfg.Lang, "en", StringComparison.OrdinalIgnoreCase); } }
         private string Tr(string vi, string en) { return IsEn ? en : vi; }
@@ -1216,7 +1273,7 @@ namespace MacVMStudio
             _statusTimer.Tick += delegate
             {
                 if (_cfg.Theme == "auto") ApplyTheme();
-                ApplyWindowGlass();
+                ApplyGlassMaterial();
                 RefreshLiveStatus();
             };
             _statusTimer.Start();
@@ -1240,6 +1297,7 @@ namespace MacVMStudio
         private void InitializeUI()
         {
             DoubleBuffered = true;
+            ResizeRedraw = true;
             AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(1160, 704);
             MinimumSize = new Size(630, 520);
@@ -1252,12 +1310,7 @@ namespace MacVMStudio
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             // ===== 1. TOP MACOS HEADER BAR =====
-            _pnlTop = new Panel { Dock = DockStyle.Top, Height = 54, BackColor = MacTheme.Toolbar };
-            _pnlTop.Paint += (s, e) =>
-            {
-                using (var pen = new Pen(MacTheme.Divider, 1f))
-                    e.Graphics.DrawLine(pen, 0, _pnlTop.Height - 1, _pnlTop.Width, _pnlTop.Height - 1);
-            };
+            _pnlTop = new MacCard { Dock = DockStyle.Top, Height = 54, FillColor = MacTheme.Toolbar };
 
             _headerIcon = new MacAppIcon();
             _lblAppTitle = new Label
@@ -1315,7 +1368,7 @@ namespace MacVMStudio
             _glassOption.Click += delegate
             {
                 _cfg.WindowGlass = _glassOption.Checked;
-                ApplyWindowGlass();
+                ApplyGlassMaterial();
                 SaveConfig();
             };
             _themeMenu.Items.Add(_glassOption);
@@ -1338,12 +1391,7 @@ namespace MacVMStudio
 
 
             // ===== 2. HORIZONTAL 1-CLICK SETUP BAR RIGHT AT THE TOP (#3) =====
-            _pnlSetupBar = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = MacTheme.SetupBar };
-            _pnlSetupBar.Paint += (s, e) =>
-            {
-                using (var pen = new Pen(MacTheme.Divider, 1f))
-                    e.Graphics.DrawLine(pen, 0, _pnlSetupBar.Height - 1, _pnlSetupBar.Width, _pnlSetupBar.Height - 1);
-            };
+            _pnlSetupBar = new MacCard { Dock = DockStyle.Top, Height = 44, FillColor = MacTheme.SetupBar };
 
             _btnStep1Whpx = new MacButton { Size = new Size(176, 28), Radius = 7, FillColor = MacTheme.NeutralBtn, BorderColor = MacTheme.NeutralBorder };
             _btnStep1Whpx.Click += (s, e) => EnableWhpx();
@@ -1363,12 +1411,8 @@ namespace MacVMStudio
             _pnlSetupBar.Controls.AddRange(new Control[] { _btnStep1Whpx, _btnStep2Engine, _btnStep3Create, _btnStep4Tools, _btnStepDoctor });
 
             // ===== 3. BOTTOM CREDITS FOOTER =====
-            _pnlFoot = new Panel { Dock = DockStyle.Bottom, Height = 34, BackColor = MacTheme.Footer };
-            _pnlFoot.Paint += (s, e) =>
-            {
-                using (var pen = new Pen(MacTheme.Divider, 1f))
-                    e.Graphics.DrawLine(pen, 0, 0, _pnlFoot.Width, 0);
-            };
+            _pnlFoot = new MacCard { Dock = DockStyle.Bottom, Height = 34, FillColor = MacTheme.Footer };
+
             _lblFooterCredits = new Label
             {
                 Font = new Font("Segoe UI", 8.25f),
@@ -2080,7 +2124,7 @@ namespace MacVMStudio
         // ===== LANGUAGE ENGINE (VN / EN) =====
         private void ApplyLanguage()
         {
-            Text = "MacNest VM 1.1.4";
+            Text = "MacNest VM 1.1.5";
             UpdateThemePicker();
             _lblQemu.Text = Tr("Đường dẫn QEMU", "QEMU executable path");
             _btnBrowseQemu.Text = Tr("Chọn QEMU", "Choose QEMU");
@@ -2200,22 +2244,25 @@ namespace MacVMStudio
                 item.BackColor = MacTheme.Toolbar;
                 item.ForeColor = MacTheme.TextPrimary;
             }
-            _glassOption.Text = Tr("Cửa sổ trong suốt", "Transparent window");
+            _glassOption.Text = Tr("Hiệu ứng Liquid Glass", "Liquid Glass effects");
             _glassOption.Checked = _cfg.WindowGlass;
             _glassOption.BackColor = MacTheme.Toolbar;
             _glassOption.ForeColor = MacTheme.TextPrimary;
             _themeMenu.BackColor = MacTheme.Toolbar;
-            ApplyWindowGlass();
+            ApplyGlassMaterial();
             _btnTheme.Text = names[selected] + "  ▾";
             _btnTheme.AccessibleName = Tr("Giao diện màu", "Color theme") + " – " + names[selected];
         }
 
-        private void ApplyWindowGlass()
+        private void ApplyGlassMaterial()
         {
-            const double glassOpacity = 0.78;
             bool allowed = !SystemInformation.HighContrast;
-            double opacity = _cfg.WindowGlass && allowed ? glassOpacity : 1.0;
-            if (Math.Abs(Opacity - opacity) > 0.005) Opacity = opacity;
+            bool enabled = _cfg.WindowGlass && allowed;
+            if (MacTheme.GlassEnabled != enabled)
+            {
+                MacTheme.GlassEnabled = enabled;
+                Invalidate(true);
+            }
             if (_glassOption.Enabled != allowed) _glassOption.Enabled = allowed;
         }
 
@@ -3252,8 +3299,8 @@ namespace MacVMStudio
                             AppendLog("Reims không thấy GPU Vulkan. Có thể chọn hiển thị cơ bản VMware SVGA.\n",
                                 "Reims found no Vulkan GPU. VMware SVGA basic display is available.\n", MacTheme.Amber);
 
-                        AppendLog("=== MacNest VM 1.1.4 ===\n",
-                                  "=== MacNest VM 1.1.4 ===\n", MacTheme.Blue);
+                        AppendLog("=== MacNest VM 1.1.5 ===\n",
+                                  "=== MacNest VM 1.1.5 ===\n", MacTheme.Blue);
                         AppendLog(host.Report(false), host.Report(true), MacTheme.Green);
 
                         if (_isFirstRun)
@@ -4912,7 +4959,7 @@ namespace MacVMStudio
                 var t1 = new Label { Text = "MacNest VM", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
                 var t2 = new Label
                 {
-                    Text = Tr("v1.1.4 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.4 · Stable release for tested Radeon hardware"),
+                    Text = Tr("v1.1.5 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.5 · Stable release for tested Radeon hardware"),
                     Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
                     ForeColor = MacTheme.Blue,
                     Location = new Point(63, 38),
@@ -5027,7 +5074,7 @@ a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:
   <h3>Files in C:\MacVM-Share (Click to download to macOS)</h3>
   <table id='t'></table>
 </div>
-<footer>MacNest VM 1.1.4 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
+<footer>MacNest VM 1.1.5 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
 <script>
 const d=document.getElementById('drop'),pk=document.getElementById('pick');
 d.onclick=()=>pk.click();pk.onchange=()=>[...pk.files].forEach(up);

@@ -1,6 +1,6 @@
 ﻿param([string]$AppPath = (Join-Path $PSScriptRoot '..\dist\MacVMStudio.exe'), [string]$ScreenshotDirectory)
 $ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class MacNestDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern bool GetLayeredWindowAttributes(System.IntPtr hwnd, out uint color, out byte alpha, out uint flags); }'
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class MacNestDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
 [void][MacNestDpi]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
@@ -40,20 +40,18 @@ try {
     $brand = @((Get-Field '_headerIcon'), (Get-Field '_lblAppTitle'), (Get-Field '_lblAppSub'))
     $config = Get-Field '_cfg'
     $glassOption = Get-Field '_glassOption'
-    if (![Windows.Forms.SystemInformation]::HighContrast) {
-        function Assert-Glass($allowed) {
-            if ($allowed) {
-                [uint32]$keyColor=0; [byte]$alpha=0; [uint32]$layerFlags=0
-                if (![MacNestDpi]::GetLayeredWindowAttributes($form.Handle,[ref]$keyColor,[ref]$alpha,[ref]$layerFlags) -or
-                    $layerFlags -ne 2 -or $alpha -lt 198 -or $alpha -gt 200) {
-                    throw 'Windows did not apply per-window alpha.'
-                }
-            } elseif ($form.Opacity -ne 1.0) { throw 'The opaque option did not take effect.' }
-            if ($glassOption.Checked -ne $allowed -or $config.WindowGlass -ne $allowed) {
-                throw 'The transparency preference is out of sync.'
-            }
+    $themeType = $assembly.GetType('MacVMStudio.MacTheme', $true)
+    $glassField = $themeType.GetField('GlassEnabled')
+    $allowed = ![Windows.Forms.SystemInformation]::HighContrast
+    function Assert-Glass($enabled) {
+        if ($form.Opacity -ne 1.0) { throw 'Glass made text and controls translucent at the window level.' }
+        if ($glassField.GetValue($null) -ne ($enabled -and $allowed) -or
+            $glassOption.Checked -ne $enabled -or $config.WindowGlass -ne $enabled) {
+            throw 'The glass material preference is out of sync.'
         }
-        Assert-Glass $true
+    }
+    Assert-Glass $true
+    if ($allowed) {
         $glassOption.PerformClick()
         Assert-Glass $false
         $glassOption.PerformClick()
