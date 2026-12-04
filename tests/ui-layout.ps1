@@ -1,6 +1,6 @@
 ﻿param([string]$AppPath = (Join-Path $PSScriptRoot '..\dist\MacVMStudio.exe'), [string]$ScreenshotDirectory)
 $ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class MacNestDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class MacNestDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern bool GetLayeredWindowAttributes(System.IntPtr hwnd, out uint color, out byte alpha, out uint flags); }'
 [void][MacNestDpi]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
@@ -39,6 +39,26 @@ try {
     $status = @((Get-Field '_pillWhpx'), (Get-Field '_pillEngine'), (Get-Field '_pillTools'))
     $brand = @((Get-Field '_headerIcon'), (Get-Field '_lblAppTitle'), (Get-Field '_lblAppSub'))
     $config = Get-Field '_cfg'
+    $glassOption = Get-Field '_glassOption'
+    if (![Windows.Forms.SystemInformation]::HighContrast) {
+        function Assert-Glass($allowed) {
+            if ($allowed) {
+                [uint32]$keyColor=0; [byte]$alpha=0; [uint32]$layerFlags=0
+                if (![MacNestDpi]::GetLayeredWindowAttributes($form.Handle,[ref]$keyColor,[ref]$alpha,[ref]$layerFlags) -or
+                    $layerFlags -ne 2 -or $alpha -lt 198 -or $alpha -gt 200) {
+                    throw 'Windows did not apply per-window alpha.'
+                }
+            } elseif ($form.Opacity -ne 1.0) { throw 'The opaque option did not take effect.' }
+            if ($glassOption.Checked -ne $allowed -or $config.WindowGlass -ne $allowed) {
+                throw 'The transparency preference is out of sync.'
+            }
+        }
+        Assert-Glass $true
+        $glassOption.PerformClick()
+        Assert-Glass $false
+        $glassOption.PerformClick()
+        Assert-Glass $true
+    }
     $layoutScale = $view.Height / 30.0
     $graphics = $form.CreateGraphics()
     try { "DPI $($graphics.DpiX), layout scale $layoutScale" } finally { $graphics.Dispose() }
@@ -51,7 +71,7 @@ try {
             $menuIndex = [Array]::IndexOf(@('auto','light','dark'), $mode)
             $themeMenu.Items[$menuIndex].PerformClick()
             if ($config.Theme -ne $mode -or !$themeMenu.Items[$menuIndex].Checked -or
-                ( @($themeMenu.Items | Where-Object Checked).Count -ne 1)) { throw 'Theme selection did not synchronize.' }
+                ( @($themeMenu.Items | Select-Object -First 3 | Where-Object Checked).Count -ne 1)) { throw 'Theme selection did not synchronize.' }
             $light = $assembly.GetType('MacVMStudio.MacTheme').GetProperty('Light').GetValue($null,$null)
             if (($mode -eq 'light' -and !$light) -or ($mode -eq 'dark' -and $light)) { throw "Theme $mode did not apply." }
             foreach ($width in 630,820,900,1160,1440) {

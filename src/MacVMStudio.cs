@@ -21,6 +21,7 @@ namespace MacVMStudio
     {
         public string Lang = "vi";
         public string Theme = "auto";
+        public bool WindowGlass = true;
         public string QemuPath = "";
         public string Mode = "native";
         public string VmName = "macos-vm";
@@ -1051,6 +1052,7 @@ namespace MacVMStudio
         private Label _lblAppSub;
         private MacButton _btnTheme;
         private ContextMenuStrip _themeMenu;
+        private ToolStripMenuItem _glassOption;
         private MacAppIcon _headerIcon;
         private Label _lblQemu;
         private TextBox _txtQemu;
@@ -1211,7 +1213,12 @@ namespace MacVMStudio
             ClipBridge.LogBilingual = (vi, en) => AppendLog(vi + "\n", en + "\n", MacTheme.Teal);
 
             _statusTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-            _statusTimer.Tick += delegate { if (_cfg.Theme == "auto") ApplyTheme(); RefreshLiveStatus(); };
+            _statusTimer.Tick += delegate
+            {
+                if (_cfg.Theme == "auto") ApplyTheme();
+                ApplyWindowGlass();
+                RefreshLiveStatus();
+            };
             _statusTimer.Start();
 
             _animTimer = new System.Windows.Forms.Timer { Interval = 90 };
@@ -1303,6 +1310,15 @@ namespace MacVMStudio
                 };
                 _themeMenu.Items.Add(option);
             }
+            _themeMenu.Items.Add(new ToolStripSeparator());
+            _glassOption = new ToolStripMenuItem { CheckOnClick = true };
+            _glassOption.Click += delegate
+            {
+                _cfg.WindowGlass = _glassOption.Checked;
+                ApplyWindowGlass();
+                SaveConfig();
+            };
+            _themeMenu.Items.Add(_glassOption);
             _btnTheme.ContextMenuStrip = _themeMenu;
             Action showThemeMenu = () => _themeMenu.Show(_btnTheme, new Point(0, _btnTheme.Height));
             _btnTheme.Click += delegate { showThemeMenu(); };
@@ -2064,7 +2080,7 @@ namespace MacVMStudio
         // ===== LANGUAGE ENGINE (VN / EN) =====
         private void ApplyLanguage()
         {
-            Text = "MacNest VM 1.1.3";
+            Text = "MacNest VM 1.1.4";
             UpdateThemePicker();
             _lblQemu.Text = Tr("Đường dẫn QEMU", "QEMU executable path");
             _btnBrowseQemu.Text = Tr("Chọn QEMU", "Choose QEMU");
@@ -2184,9 +2200,23 @@ namespace MacVMStudio
                 item.BackColor = MacTheme.Toolbar;
                 item.ForeColor = MacTheme.TextPrimary;
             }
+            _glassOption.Text = Tr("Cửa sổ trong suốt", "Transparent window");
+            _glassOption.Checked = _cfg.WindowGlass;
+            _glassOption.BackColor = MacTheme.Toolbar;
+            _glassOption.ForeColor = MacTheme.TextPrimary;
             _themeMenu.BackColor = MacTheme.Toolbar;
+            ApplyWindowGlass();
             _btnTheme.Text = names[selected] + "  ▾";
             _btnTheme.AccessibleName = Tr("Giao diện màu", "Color theme") + " – " + names[selected];
+        }
+
+        private void ApplyWindowGlass()
+        {
+            const double glassOpacity = 0.78;
+            bool allowed = !SystemInformation.HighContrast;
+            double opacity = _cfg.WindowGlass && allowed ? glassOpacity : 1.0;
+            if (Math.Abs(Opacity - opacity) > 0.005) Opacity = opacity;
+            if (_glassOption.Enabled != allowed) _glassOption.Enabled = allowed;
         }
 
         private void ApplyTheme()
@@ -3222,8 +3252,8 @@ namespace MacVMStudio
                             AppendLog("Reims không thấy GPU Vulkan. Có thể chọn hiển thị cơ bản VMware SVGA.\n",
                                 "Reims found no Vulkan GPU. VMware SVGA basic display is available.\n", MacTheme.Amber);
 
-                        AppendLog("=== MacNest VM 1.1.3 ===\n",
-                                  "=== MacNest VM 1.1.3 ===\n", MacTheme.Blue);
+                        AppendLog("=== MacNest VM 1.1.4 ===\n",
+                                  "=== MacNest VM 1.1.4 ===\n", MacTheme.Blue);
                         AppendLog(host.Report(false), host.Report(true), MacTheme.Green);
 
                         if (_isFirstRun)
@@ -3486,6 +3516,7 @@ namespace MacVMStudio
             {
                 "Lang=" + _cfg.Lang,
                 "Theme=" + _cfg.Theme,
+                "WindowGlass=" + _cfg.WindowGlass,
                 "QemuPath=" + _cfg.QemuPath,
                 "Mode=" + _cfg.Mode,
                 "VmName=" + _cfg.VmName,
@@ -3529,6 +3560,10 @@ namespace MacVMStudio
                 {
                     case "Lang": _cfg.Lang = v; break;
                     case "Theme": if (ThemeModes.Contains(v)) _cfg.Theme = v; break;
+                    case "WindowGlass":
+                        bool windowGlass;
+                        if (bool.TryParse(v, out windowGlass)) _cfg.WindowGlass = windowGlass;
+                        break;
                     case "QemuPath": _cfg.QemuPath = v; break;
                     case "Mode": _cfg.Mode = v; break;
                     case "VmName": _cfg.VmName = v; break;
@@ -4877,7 +4912,7 @@ namespace MacVMStudio
                 var t1 = new Label { Text = "MacNest VM", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
                 var t2 = new Label
                 {
-                    Text = Tr("v1.1.3 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.3 · Stable release for tested Radeon hardware"),
+                    Text = Tr("v1.1.4 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.4 · Stable release for tested Radeon hardware"),
                     Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
                     ForeColor = MacTheme.Blue,
                     Location = new Point(63, 38),
@@ -4992,7 +5027,7 @@ a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:
   <h3>Files in C:\MacVM-Share (Click to download to macOS)</h3>
   <table id='t'></table>
 </div>
-<footer>MacNest VM 1.1.3 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
+<footer>MacNest VM 1.1.4 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
 <script>
 const d=document.getElementById('drop'),pk=document.getElementById('pick');
 d.onclick=()=>pk.click();pk.onchange=()=>[...pk.files].forEach(up);
