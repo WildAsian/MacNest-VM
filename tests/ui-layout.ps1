@@ -33,7 +33,11 @@ try {
     $body = Get-Field '_pnlBody'
     $left = Get-Field '_pnlLeft'
     $right = Get-Field '_cardRight'
-    $themeMenu = Get-Field '_cbTheme'
+    $themeButton = Get-Field '_btnTheme'
+    $themeMenu = Get-Field '_themeMenu'
+    $language = Get-Field '_segLang'
+    $status = @((Get-Field '_pillWhpx'), (Get-Field '_pillEngine'), (Get-Field '_pillTools'))
+    $brand = @((Get-Field '_headerIcon'), (Get-Field '_lblAppTitle'), (Get-Field '_lblAppSub'))
     $config = Get-Field '_cfg'
     $layoutScale = $view.Height / 30.0
     $graphics = $form.CreateGraphics()
@@ -42,13 +46,15 @@ try {
     foreach ($locale in 'vi','en') {
         $config.Lang = $locale
         $type.GetMethod('ApplyLanguage', $flags).Invoke($form,@())
-        if ($themeMenu.Items[1] -ne $(if ($locale -eq 'vi') { 'Sáng' } else { 'Light' })) { throw 'Theme labels did not translate.' }
+        if ($themeMenu.Items[1].Text -ne $(if ($locale -eq 'vi') { 'Sáng' } else { 'Light' })) { throw 'Theme labels did not translate.' }
         foreach ($mode in 'auto','light','dark') {
-            $config.Theme = $mode
-            $type.GetMethod('ApplyTheme', $flags).Invoke($form,@())
+            $menuIndex = [Array]::IndexOf(@('auto','light','dark'), $mode)
+            $themeMenu.Items[$menuIndex].PerformClick()
+            if ($config.Theme -ne $mode -or !$themeMenu.Items[$menuIndex].Checked -or
+                ( @($themeMenu.Items | Where-Object Checked).Count -ne 1)) { throw 'Theme selection did not synchronize.' }
             $light = $assembly.GetType('MacVMStudio.MacTheme').GetProperty('Light').GetValue($null,$null)
             if (($mode -eq 'light' -and !$light) -or ($mode -eq 'dark' -and $light)) { throw "Theme $mode did not apply." }
-            foreach ($width in 630,820,1160,1440) {
+            foreach ($width in 630,820,900,1160,1440) {
                 $form.ClientSize = [Drawing.Size]::new([int]($width*$layoutScale),[int](705*$layoutScale))
                 foreach ($page in 0,1) {
                     $view.SelectedIndex = $page
@@ -66,7 +72,21 @@ try {
                     if (($body.ScrollOffset + $body.Height) -lt $right.Bottom) { throw 'The console bottom is unreachable.' }
                     $body.ScrollTo(0)
                     [Windows.Forms.Application]::DoEvents()
-                    Assert-Bounds $themeMenu
+                    foreach ($item in @($themeButton, $language) + $status + $brand) { Assert-Bounds $item }
+                    if ($language.Height -ne $themeButton.Height -or $language.Top -ne $themeButton.Top) {
+                        throw 'Theme and language controls have uneven bounds.'
+                    }
+                    $statusY = $status[0].Top
+                    foreach ($pill in $status) {
+                        if ($pill.Height -ne $language.Height -or $pill.Top -ne $statusY) { throw 'Status pills are uneven.' }
+                    }
+                    $gaps = @(($status[1].Left-$status[0].Right), ($status[2].Left-$status[1].Right), ($language.Left-$themeButton.Right))
+                    if ($gaps[0] -le 0 -or ( @($gaps | Select-Object -Unique).Count -ne 1)) { throw 'Header gaps are uneven.' }
+                    if ($statusY -eq $language.Top -and ($themeButton.Left-$status[2].Right) -ne $gaps[0]) {
+                        throw 'Status and preferences are unevenly spaced.'
+                    }
+                    if ($statusY -ne $language.Top -and $statusY -lt $language.Bottom) { throw 'Wrapped header rows overlap.' }
+                    if ($brand[1].Left -ne $brand[2].Left -or $brand[1].Bottom -ge $brand[2].Top) { throw 'Brand labels overlap.' }
                     Assert-Bounds (Get-Field '_lblFooterCredits')
                     foreach ($stepper in @((Get-Field '_stpCores'), (Get-Field '_stpRam'), (Get-Field '_stpDisk'))) {
                         foreach ($button in $stepper.Controls) { Assert-Bounds $button }

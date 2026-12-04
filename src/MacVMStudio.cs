@@ -1049,11 +1049,12 @@ namespace MacVMStudio
         private Panel _pnlTop;
         private Label _lblAppTitle;
         private Label _lblAppSub;
-        private ComboBox _cbTheme;
+        private MacButton _btnTheme;
+        private ContextMenuStrip _themeMenu;
+        private MacAppIcon _headerIcon;
         private Label _lblQemu;
         private TextBox _txtQemu;
         private MacButton _btnBrowseQemu, _btnRevealQemu, _btnDefaultQemu;
-        private bool _updatingTheme;
         private static readonly string[] ThemeModes = { "auto", "light", "dark" };
         private MacStatusPill _pillWhpx, _pillEngine, _pillTools;
         private MacSegmentedControl _segLang;
@@ -1225,6 +1226,7 @@ namespace MacVMStudio
             try { if (_dropListener != null) { _dropListener.Stop(); _dropListener.Close(); } } catch { }
             try { if (_bigRedFont != null) _bigRedFont.Dispose(); } catch { }
             if (_displayTips != null) _displayTips.Dispose();
+            if (_themeMenu != null) _themeMenu.Dispose();
             base.OnFormClosed(e);
         }
 
@@ -1250,7 +1252,7 @@ namespace MacVMStudio
                     e.Graphics.DrawLine(pen, 0, _pnlTop.Height - 1, _pnlTop.Width, _pnlTop.Height - 1);
             };
 
-            var icon = new MacAppIcon { Location = new Point(16, 10) };
+            _headerIcon = new MacAppIcon();
             _lblAppTitle = new Label
             {
                 Text = "MacNest VM",
@@ -1287,15 +1289,37 @@ namespace MacVMStudio
                 SaveConfig();
             };
 
-            _cbTheme = MakeCombo(0, 0, 106, new[] { "System", "Light", "Dark" }, Array.IndexOf(ThemeModes, _cfg.Theme));
-            _cbTheme.SelectedIndexChanged += (s, e) =>
+            _btnTheme = new MacButton { BorderColor = MacTheme.CardBorder, AccessibleRole = AccessibleRole.ButtonMenu };
+            _themeMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true, Font = Font };
+            for (int i = 0; i < ThemeModes.Length; i++)
             {
-                if (_updatingTheme || _cbTheme.SelectedIndex < 0) return;
-                _cfg.Theme = ThemeModes[_cbTheme.SelectedIndex];
-                ApplyTheme();
-                SaveConfig();
+                var option = new ToolStripMenuItem { Tag = i };
+                option.Click += (sender, args) =>
+                {
+                    _cfg.Theme = ThemeModes[(int)((ToolStripMenuItem)sender).Tag];
+                    UpdateThemePicker();
+                    ApplyTheme();
+                    SaveConfig();
+                };
+                _themeMenu.Items.Add(option);
+            }
+            _btnTheme.ContextMenuStrip = _themeMenu;
+            Action showThemeMenu = () => _themeMenu.Show(_btnTheme, new Point(0, _btnTheme.Height));
+            _btnTheme.Click += delegate { showThemeMenu(); };
+            _btnTheme.PreviewKeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.Down || args.KeyCode == Keys.Enter || args.KeyCode == Keys.Space)
+                    args.IsInputKey = true;
             };
-            _pnlTop.Controls.AddRange(new Control[] { icon, _lblAppTitle, _lblAppSub, _pillWhpx, _pillEngine, _pillTools, _segLang, _cbTheme });
+            _btnTheme.KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode != Keys.Down) return;
+                args.SuppressKeyPress = true;
+                showThemeMenu();
+            };
+            _pnlTop.Controls.AddRange(new Control[] { _headerIcon, _lblAppTitle, _lblAppSub,
+                _pillWhpx, _pillEngine, _pillTools, _btnTheme, _segLang });
+
 
             // ===== 2. HORIZONTAL 1-CLICK SETUP BAR RIGHT AT THE TOP (#3) =====
             _pnlSetupBar = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = MacTheme.SetupBar };
@@ -1507,23 +1531,34 @@ namespace MacVMStudio
                 int inset = dip(14), gap = dip(8);
                 bool narrow = w < dip(1100);
                 bool wrappedSetup = w < dip(970);
-                _pnlTop.Height = dip(narrow ? 94 : 62);
+                bool wrapHeader = w < dip(900);
+                int headerRowH = dip(60), controlH = dip(30);
+                int controlY = (headerRowH - controlH) / 2;
+                _pnlTop.Height = wrapHeader ? headerRowH + controlH + gap : headerRowH;
                 _pnlSetupBar.Height = dip(wrappedSetup ? 89 : 52);
                 _pnlFoot.Height = dip(38);
 
-                _segLang.SetBounds(w - inset - dip(86), dip(15), dip(86), dip(30));
-                _cbTheme.SetBounds(_segLang.Left - gap - dip(106), dip(15), dip(106), dip(29));
-                int statusY = dip(narrow ? 59 : 17);
-                int statusRight = narrow ? w - inset : _cbTheme.Left - gap;
-                _pillWhpx.Size = _pillEngine.Size = _pillTools.Size = new Size(dip(130), dip(28));
-                _pillTools.Location = new Point(statusRight - _pillTools.Width, statusY);
-                _pillEngine.Location = new Point(_pillTools.Left - gap - _pillEngine.Width, statusY);
-                _pillWhpx.Location = new Point(_pillEngine.Left - gap - _pillWhpx.Width, statusY);
-                _lblAppSub.AutoSize = false;
-                _lblAppSub.AutoEllipsis = true;
-                _lblAppTitle.Location = new Point(dip(58), dip(8));
-                _lblAppSub.SetBounds(dip(58), dip(34),
-                    Math.Max(1, (narrow ? _cbTheme.Left : _pillWhpx.Left) - dip(66)), dip(23));
+                int right = w - inset;
+                _segLang.SetBounds(right - dip(86), controlY, dip(86), controlH);
+                _btnTheme.SetBounds(_segLang.Left - gap - dip(106), controlY, dip(106), controlH);
+                int statusY = wrapHeader ? headerRowH : controlY;
+                int statusRight = wrapHeader ? right : _btnTheme.Left - gap;
+                int pillWidth = dip(130);
+                _pillTools.SetBounds(statusRight - pillWidth, statusY, pillWidth, controlH);
+                _pillEngine.SetBounds(_pillTools.Left - gap - pillWidth, statusY, pillWidth, controlH);
+                _pillWhpx.SetBounds(_pillEngine.Left - gap - pillWidth, statusY, pillWidth, controlH);
+
+                _headerIcon.Location = new Point(inset, (headerRowH - _headerIcon.Height) / 2);
+                int brandX = _headerIcon.Right + gap + dip(2);
+                int brandWidth = Math.Max(1, (wrapHeader ? _btnTheme.Left : _pillWhpx.Left) - brandX - gap);
+                int titleH = _lblAppTitle.PreferredHeight;
+                int subtitleH = _lblAppSub.PreferredHeight;
+                int brandGap = dip(2);
+                int brandY = Math.Max(0, (headerRowH - titleH - subtitleH - brandGap) / 2);
+                _lblAppTitle.AutoSize = _lblAppSub.AutoSize = false;
+                _lblAppTitle.AutoEllipsis = _lblAppSub.AutoEllipsis = true;
+                _lblAppTitle.SetBounds(brandX, brandY, brandWidth, titleH);
+                _lblAppSub.SetBounds(brandX, _lblAppTitle.Bottom + brandGap, brandWidth, subtitleH);
 
                 var setupButtons = new[] { _btnStep1Whpx, _btnStep2Engine, _btnStep3Create, _btnStep4Tools, _btnStepDoctor };
                 int setupX = inset;
@@ -2029,16 +2064,8 @@ namespace MacVMStudio
         // ===== LANGUAGE ENGINE (VN / EN) =====
         private void ApplyLanguage()
         {
-            Text = "MacNest VM 1.1.2";
-            _updatingTheme = true;
-            try
-            {
-                _cbTheme.Items.Clear();
-                _cbTheme.Items.AddRange(IsEn ? new[] { "System", "Light", "Dark" } : new[] { "Tự động", "Sáng", "Tối" });
-                _cbTheme.SelectedIndex = Array.IndexOf(ThemeModes, _cfg.Theme);
-                _cbTheme.AccessibleName = Tr("Giao diện màu", "Color theme");
-            }
-            finally { _updatingTheme = false; }
+            Text = "MacNest VM 1.1.3";
+            UpdateThemePicker();
             _lblQemu.Text = Tr("Đường dẫn QEMU", "QEMU executable path");
             _btnBrowseQemu.Text = Tr("Chọn QEMU", "Choose QEMU");
             _btnRevealQemu.Text = Tr("Mở thư mục", "Show in folder");
@@ -2145,12 +2172,30 @@ namespace MacVMStudio
             LayoutResponsive();
         }
 
+        private void UpdateThemePicker()
+        {
+            var names = IsEn ? new[] { "System", "Light", "Dark" } : new[] { "Tự động", "Sáng", "Tối" };
+            int selected = Math.Max(0, Array.IndexOf(ThemeModes, _cfg.Theme));
+            for (int i = 0; i < names.Length; i++)
+            {
+                var item = (ToolStripMenuItem)_themeMenu.Items[i];
+                item.Text = names[i];
+                item.Checked = i == selected;
+                item.BackColor = MacTheme.Toolbar;
+                item.ForeColor = MacTheme.TextPrimary;
+            }
+            _themeMenu.BackColor = MacTheme.Toolbar;
+            _btnTheme.Text = names[selected] + "  ▾";
+            _btnTheme.AccessibleName = Tr("Giao diện màu", "Color theme") + " – " + names[selected];
+        }
+
         private void ApplyTheme()
         {
             bool light = MacTheme.ResolveLight(_cfg.Theme);
             if (light == MacTheme.Light) return;
             MacTheme.Light = light;
             RecolorControls(this);
+            UpdateThemePicker();
             MacTheme.ApplyDarkTitleBar(Handle);
             RefreshStatusPills();
             UpdatePresetButtonsVisual();
@@ -3177,8 +3222,8 @@ namespace MacVMStudio
                             AppendLog("Reims không thấy GPU Vulkan. Có thể chọn hiển thị cơ bản VMware SVGA.\n",
                                 "Reims found no Vulkan GPU. VMware SVGA basic display is available.\n", MacTheme.Amber);
 
-                        AppendLog("=== MacNest VM 1.1.2 ===\n",
-                                  "=== MacNest VM 1.1.2 ===\n", MacTheme.Blue);
+                        AppendLog("=== MacNest VM 1.1.3 ===\n",
+                                  "=== MacNest VM 1.1.3 ===\n", MacTheme.Blue);
                         AppendLog(host.Report(false), host.Report(true), MacTheme.Green);
 
                         if (_isFirstRun)
@@ -4832,7 +4877,7 @@ namespace MacVMStudio
                 var t1 = new Label { Text = "MacNest VM", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
                 var t2 = new Label
                 {
-                    Text = Tr("v1.1.2 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.2 · Stable release for tested Radeon hardware"),
+                    Text = Tr("v1.1.3 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.3 · Stable release for tested Radeon hardware"),
                     Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
                     ForeColor = MacTheme.Blue,
                     Location = new Point(63, 38),
@@ -4947,7 +4992,7 @@ a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:
   <h3>Files in C:\MacVM-Share (Click to download to macOS)</h3>
   <table id='t'></table>
 </div>
-<footer>MacNest VM 1.1.2 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
+<footer>MacNest VM 1.1.3 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
 <script>
 const d=document.getElementById('drop'),pk=document.getElementById('pick');
 d.onclick=()=>pk.click();pk.onchange=()=>[...pk.files].forEach(up);
