@@ -1,0 +1,282 @@
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index 8edf1f272..bf3ef9014 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -33,10 +33,10 @@ use metal2vulkan::device::{ApiVersion, DeviceDescription, DevicePolicy};
+ use metal2vulkan::metal::{ArgumentBuffersTier, ReadWriteTextureTier};
+ use std::cell::Cell;
+ use std::collections::HashMap;
+-use std::ffi::{c_char, CString};
++use std::ffi::{CString, c_char};
+ use std::path::PathBuf;
+ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
+-use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
++use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak, mpsc};
+ use std::thread::{self, JoinHandle};
+ use std::time::{Duration, Instant};
+ 
+@@ -389,6 +389,8 @@ pub(crate) struct Core {
+     pub(crate) stage_memory_ceiling: u64,
+     /// The compiled kernels by content, which every compute pipeline state of a content shares.
+     pub(crate) kernels: KernelMap,
++    /// Whether the Windows Radeon compositor's later formats are being prepared.
++    pub(crate) windowserver_warm_started: AtomicBool,
+     /// The runtime's own kernels made so far (`crate::own`).
+     pub(crate) own: crate::own::OwnKernels,
+     /// The translator's decodes and specialized entries of the functions the device's pipeline
+@@ -912,6 +914,7 @@ impl Device {
+             caches,
+             stage_memory_ceiling: options.stage_memory_ceiling,
+             kernels: KernelMap::new(),
++            windowserver_warm_started: AtomicBool::new(false),
+             own: crate::own::OwnKernels::default(),
+             entries: metal2vulkan::pipeline::StageEntries::new(),
+             closed: AtomicBool::new(false),
+diff --git a/crates/metal2vulkan-runtime/src/pipeline.rs b/crates/metal2vulkan-runtime/src/pipeline.rs
+index 810b53918..4dea914e4 100644
+--- a/crates/metal2vulkan-runtime/src/pipeline.rs
++++ b/crates/metal2vulkan-runtime/src/pipeline.rs
+@@ -1595,8 +1595,11 @@ pub(crate) fn made_through_cache(
+     let creation = cache::creation(core);
+     let began = host_time();
+     let made = create(creation.handle());
+-    core.counters
+-        .pipeline_creation(host_time().saturating_sub(began));
++    let elapsed = host_time().saturating_sub(began);
++    core.counters.pipeline_creation(elapsed);
++    if std::env::var_os("MACVM_TRACE_VULKAN_COMPILE").is_some() && elapsed >= 250_000_000 {
++        eprintln!("MacNest pipeline: {call} took {:.1} ms", elapsed as f64 / 1_000_000.0);
++    }
+     drop(creation);
+     let pipeline = made.map_err(|(_, result)| Error::Vulkan { call, result })?[0];
+     core.counters.count(Metric::PipelinesCreated);
+diff --git a/crates/metal2vulkan-runtime/src/render.rs b/crates/metal2vulkan-runtime/src/render.rs
+index 8d9480c8f..c9cdbe222 100644
+--- a/crates/metal2vulkan-runtime/src/render.rs
++++ b/crates/metal2vulkan-runtime/src/render.rs
+@@ -73,29 +73,30 @@
+ use crate::cache::{self, Lowerings};
+ use crate::counters::{Counters, FirstUse, Gauge, Metric};
+ use crate::depth_stencil::EVERY_FRAGMENT;
+-use crate::device::{lock, Core};
++use crate::device::{Core, lock};
+ use crate::error::{Error, Gap, Refusal, RenderPipelineKind, StageGap};
+ use crate::hazard::Access;
+ use crate::kernel_map::KernelKey;
+ use crate::pass::Pass;
+ use crate::pipeline::{
+-    access, loaded, lower, made_through_cache, number_samplers, of_the_device, texture_access,
+-    translating, FieldValue, Numbered,
++    FieldValue, Numbered, access, loaded, lower, made_through_cache, number_samplers,
++    of_the_device, texture_access, translating,
+ };
+ use crate::reaper::{Free, Job};
+ use crate::ring::CHUNK;
+ use crate::sampler::constexpr_notes;
+ use crate::times::host_time;
+ use ash::vk;
++use metal2vulkan::Budget;
+ use metal2vulkan::cache::{Hash256, VariantKey};
+ use metal2vulkan::device::EnabledCaps;
+-use metal2vulkan::metal::{BindingAccess, PrimitiveTopologyClass};
++use metal2vulkan::metal::{BindingAccess, PixelFormat, PrimitiveTopologyClass};
+ use metal2vulkan::pipeline::{
+-    specialize, BufferKind, CombinedSampler, NumberedSampler, PrecisionNote, PushField, PushLoc,
++    BufferKind, CombinedSampler, NumberedSampler, PrecisionNote, PushField, PushLoc,
+     RenderPipeline, RenderPipelineDescriptor, RenderPipelineKeys, RuntimeFact, SamplerRef,
+     SlotClass, SlotInterface, SlotRef, SpecKey, Stage, StageEntries, StageSource, VertexStride,
++    specialize,
+ };
+-use metal2vulkan::Budget;
+ use std::ffi::CString;
+ use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+ 
+@@ -543,6 +544,33 @@ impl crate::Device {
+         sampler_ids: impl FnOnce(&[NumberedSampler]) -> Result<Vec<u32>, Error>,
+     ) -> Result<RenderPipelineState, Error> {
+         refuse(descriptor)?;
++        let core = self.core();
++        let flags = windowserver_pipeline_flags(core, descriptor);
++        if !flags.is_empty() {
++            self.warm_windowserver_formats(descriptor, flags);
++        }
++        let compiled = self.render_contents(descriptor, flags)?;
++        let numbered = number_samplers(
++            core,
++            compiled.numbered.clone(),
++            &compiled.constexprs,
++            sampler_ids,
++            draw_input,
++        )?;
++        Ok(RenderPipelineState {
++            inner: Arc::new(RenderInner {
++                compiled,
++                numbered,
++                descriptor: descriptor.clone(),
++            }),
++        })
++    }
++
++    fn render_contents(
++        &self,
++        descriptor: &RenderPipelineDescriptor,
++        flags: vk::PipelineCreateFlags,
++    ) -> Result<Arc<RenderCompiled>, Error> {
+         let core = self.core();
+         let key = KernelKey {
+             pipeline: core.translator.queried_render_descriptor_key(descriptor),
+@@ -550,7 +578,7 @@ impl crate::Device {
+             srgb: 0,
+             words: 0,
+         };
+-        let compiled = match core.kernels.find_render(&key) {
++        Ok(match core.kernels.find_render(&key) {
+             Some(compiled) => compiled,
+             None => {
+                 let budget = Budget::standard();
+@@ -575,25 +603,62 @@ impl crate::Device {
+                         lowered
+                     }
+                 };
+-                let compiled = RenderCompiled::of(core, &lowered, &budget)?;
++                let compiled = RenderCompiled::of(core, &lowered, &budget, flags)?;
+                 (core.kernels).keep_render(key, Arc::new(compiled), &core.counters)
+             }
+-        };
+-        let numbered = number_samplers(
+-            core,
+-            compiled.numbered.clone(),
+-            &compiled.constexprs,
+-            sampler_ids,
+-            draw_input,
+-        )?;
+-        Ok(RenderPipelineState {
+-            inner: Arc::new(RenderInner {
+-                compiled,
+-                numbered,
+-                descriptor: descriptor.clone(),
+-            }),
+         })
+     }
++
++    /// WindowServer asks for the same full-screen pass over several output formats.
++    /// Compile the later formats while its first BGRA pass is starting, so they
++    /// share the same cached pipeline states when the guest asks for them.
++    fn warm_windowserver_formats(
++        &self,
++        descriptor: &RenderPipelineDescriptor,
++        flags: vk::PipelineCreateFlags,
++    ) {
++        if descriptor.color_attachments[0]
++            .as_ref()
++            .map(|a| a.pixel_format)
++            != Some(PixelFormat::BGRA8Unorm)
++            || descriptor.color_attachments[1..]
++                .iter()
++                .any(Option::is_some)
++            || self
++                .core()
++                .windowserver_warm_started
++                .swap(true, std::sync::atomic::Ordering::Relaxed)
++        {
++            return;
++        }
++        let dev = self.clone();
++        let mut descriptor = descriptor.clone();
++        let _ = std::thread::Builder::new()
++            .name("m2v-WindowServer-warm".into())
++            .spawn(move || {
++                for format in [
++                    PixelFormat::RGBA16Unorm,
++                    PixelFormat::RGBA16Float,
++                    PixelFormat::BGR10A2Unorm,
++                ] {
++                    let Some(attachment) = descriptor.color_attachments[0].as_mut() else {
++                        return;
++                    };
++                    attachment.pixel_format = format;
++                    let start = crate::times::host_time();
++                    let result = dev
++                        .render_contents(&descriptor, flags)
++                        .and_then(|state| state.finish());
++                    if std::env::var_os("MACVM_TRACE_VULKAN_COMPILE").is_some() {
++                        eprintln!(
++                            "MacNest WindowServer warm: {format:?} {} after {:.1} ms",
++                            if result.is_ok() { "ready" } else { "skipped" },
++                            crate::times::host_time().saturating_sub(start) as f64 / 1_000_000.0,
++                        );
++                    }
++                }
++            });
++    }
+ }
+ 
+ /// Whether a content's lines are drawn by the device's default rule rather than Bresenham's:
+@@ -1161,6 +1226,42 @@ fn recorded(
+     Some(lowered)
+ }
+ 
++/// The Windows AMD driver can spend several seconds optimizing Tahoe's full-screen
++/// Core Animation shader before a WindowServer command buffer can commit. Use the
++/// Vulkan fast-compile hint for that pair only, regardless of the attachment format.
++fn windowserver_pipeline_flags(
++    core: &Core,
++    descriptor: &RenderPipelineDescriptor,
++) -> vk::PipelineCreateFlags {
++    let none = vk::PipelineCreateFlags::empty();
++    if !cfg!(windows) || descriptor.vertex_descriptor.is_some() {
++        return none;
++    }
++    let (StageSource::Function(vertex), Some(StageSource::Function(fragment))) =
++        (&descriptor.vertex, &descriptor.fragment)
++    else {
++        return none;
++    };
++    if vertex.function.info().name != "fixed_vert_lpf_gen"
++        || fragment.function.info().name != "fixed_frag_lpf_cpf"
++    {
++        return none;
++    }
++    let mut driver = vk::PhysicalDeviceDriverProperties::default();
++    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
++    // SAFETY: core's live Vulkan instance supplied this physical device and supports properties2.
++    unsafe {
++        core.instance
++            .vk()
++            .get_physical_device_properties2(core.physical, &mut properties);
++    }
++    if driver.driver_id == vk::DriverId::AMD_PROPRIETARY {
++        vk::PipelineCreateFlags::DISABLE_OPTIMIZATION
++    } else {
++        none
++    }
++}
++
+ impl RenderCompiled {
+     /// The translation of `lowered`, a descriptor whose `Function` stages are lowered
+     /// ([`lower_stages`], [`recorded`]), with its shader modules and no `VkPipeline` made.
+@@ -1168,6 +1269,7 @@ impl RenderCompiled {
+         core: &Arc<Core>,
+         lowered: &RenderPipelineDescriptor,
+         budget: &Budget,
++        compile_flags: vk::PipelineCreateFlags,
+     ) -> Result<RenderCompiled, Error> {
+         let translator = &core.translator;
+         let pipeline = translating(core, || translator.compile_render_pipeline(lowered, budget))
+@@ -1283,10 +1385,12 @@ impl RenderCompiled {
+             core: Arc::clone(core),
+             stages,
+             fixed: Fixed::of(&pipeline),
+-            flags: match core.feedback_loop {
+-                true => vk::PipelineCreateFlags::COLOR_ATTACHMENT_FEEDBACK_LOOP_EXT,
+-                false => vk::PipelineCreateFlags::empty(),
+-            },
++            flags: compile_flags
++                | if core.feedback_loop {
++                    vk::PipelineCreateFlags::COLOR_ATTACHMENT_FEEDBACK_LOOP_EXT
++                } else {
++                    vk::PipelineCreateFlags::empty()
++                },
+             primary: Main::default(),
+             named: named.map(|list| (list, Main::default())),
+             later: Mutex::new(Vec::new()),

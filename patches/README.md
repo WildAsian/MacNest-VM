@@ -85,3 +85,20 @@ After guest login on both GPUs, `system_profiler` identified the Reims display a
 The Radeon installer ships the QEMU binary, shader compiler and `reims-ctl` used in the VM tests. MacVMStudio requests dedicated images for explicitly selected PCI IDs `1002:73ef` and `1002:1681`, and when automatic selection sees only those devices. A fresh Windows test-profile install completed and all three installed binaries matched the test binaries by SHA-256. The installed commands started, and `reims-ctl gpus` listed both physical Radeon devices. Other GPUs and older CPUs did not receive physical testing in this release.
 
 The driver compatibility update refreshes Reims adapter indices at VM launch. A renamed Vulkan manifest preserves a saved adapter when its PCI ID still matches uniquely. A legacy engine can start without the `--env` option when the Radeon workaround is unnecessary. The compatibility tests exercise reordered adapters, renamed manifests, ambiguous PCI IDs, and the option syntax of legacy and current engines. A repeat of the native texture and physical-buffer readback tests passed on both Radeon devices with AMD driver 26.11.2. The existing guest logs still include WHPX CPU-feature warnings and brief surface-order waits during integrated Radeon startup. Both sessions reached their desktops and no device loss was reported.
+
+## Windows Radeon WindowServer pipeline preparation
+
+[metal2vulkan-windows-amd-compositor.patch](metal2vulkan-windows-amd-compositor.patch)
+targets metal2vulkan commit 0b0ac58eb0f69ed3b37007fbdf3b135a46f90699.
+The Windows AMD proprietary Vulkan driver can spend several seconds creating
+Core Animation's full-screen LPF pipeline. Other queues then wait to access the same IOSurface.
+The runtime uses the fast pipeline creation flag for the observed shader pair and
+prepares its later output formats once per device using the normal render pipeline cache.
+The Metal shaders and IOSurface ordering stay enabled.
+
+Both Tahoe test desktops ran the same QEMU candidate for five minutes each,
+with a new Reims pipeline-cache directory per GPU. The system AMD driver
+cache was retained. Reims reported no surface-order wait of 2 seconds or
+more and no device loss. The longest waits were 1.85 seconds on RX 6700S
+and 0.41 seconds on the integrated Radeon, on driver 26.11.2. The desktop
+kept Metal acceleration, translucent elements and Mission Control.

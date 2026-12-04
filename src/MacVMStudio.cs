@@ -2029,7 +2029,7 @@ namespace MacVMStudio
         // ===== LANGUAGE ENGINE (VN / EN) =====
         private void ApplyLanguage()
         {
-            Text = "MacNest VM 1.1.1";
+            Text = "MacNest VM 1.1.2";
             _updatingTheme = true;
             try
             {
@@ -3177,8 +3177,8 @@ namespace MacVMStudio
                             AppendLog("Reims không thấy GPU Vulkan. Có thể chọn hiển thị cơ bản VMware SVGA.\n",
                                 "Reims found no Vulkan GPU. VMware SVGA basic display is available.\n", MacTheme.Amber);
 
-                        AppendLog("=== MacNest VM 1.1.1 ===\n",
-                                  "=== MacNest VM 1.1.1 ===\n", MacTheme.Blue);
+                        AppendLog("=== MacNest VM 1.1.2 ===\n",
+                                  "=== MacNest VM 1.1.2 ===\n", MacTheme.Blue);
                         AppendLog(host.Report(false), host.Report(true), MacTheme.Green);
 
                         if (_isFirstRun)
@@ -4832,7 +4832,7 @@ namespace MacVMStudio
                 var t1 = new Label { Text = "MacNest VM", Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), ForeColor = MacTheme.TextPrimary, Location = new Point(62, 14), AutoSize = true };
                 var t2 = new Label
                 {
-                    Text = Tr("v1.1.1 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.1 · Stable release for tested Radeon hardware"),
+                    Text = Tr("v1.1.2 · Bản chính thức cho Radeon đã kiểm thử", "v1.1.2 · Stable release for tested Radeon hardware"),
                     Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
                     ForeColor = MacTheme.Blue,
                     Location = new Point(63, 38),
@@ -4947,7 +4947,7 @@ a{color:#32ade6;text-decoration:none;font-weight:500}.bar{height:6px;background:
   <h3>Files in C:\MacVM-Share (Click to download to macOS)</h3>
   <table id='t'></table>
 </div>
-<footer>MacNest VM 1.1.1 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
+<footer>MacNest VM 1.1.2 &middot; Powered by reims-vgpu, QEMU &amp; OpenCore</footer>
 <script>
 const d=document.getElementById('drop'),pk=document.getElementById('pick');
 d.onclick=()=>pk.click();pk.onchange=()=>[...pk.files].forEach(up);
